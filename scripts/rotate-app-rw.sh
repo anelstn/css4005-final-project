@@ -2,6 +2,9 @@
 # Zero-downtime rotation of the app_rw password with MySQL dual passwords:
 # 1) new value into SSM  2) MySQL accepts old AND new  3) pods restart with the new one
 # 4) old password discarded. The new password is never printed or put on a command line.
+# Windows Git Bash: put the AWS CLI on PATH if it is installed but not found
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"  # Git Bash: keep /ci-anel-.../ SSM names as they are
+command -v aws >/dev/null 2>&1 || for d in "/c/Program Files/Amazon/AWSCLIV2" "$HOME/AppData/Local/Programs/Amazon/AWSCLIV2" "/c/Users/$USERNAME/AppData/Local/Programs/Amazon/AWSCLIV2"; do [ -x "$d/aws.exe" ] && { export PATH="$PATH:$d"; break; }; done
 set -euo pipefail
 cd "$(dirname "$0")"
 PREFIX=${PREFIX:-ci-anel-sultanbek-1245}

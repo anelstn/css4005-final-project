@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Evidence for §5.6: replication status, one denied action per limited role,
 # weak password rejected by validate_password and by the app checker.
+# Windows Git Bash: put the AWS CLI on PATH if it is installed but not found
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"  # Git Bash: keep /ci-anel-.../ SSM names as they are
+command -v aws >/dev/null 2>&1 || for d in "/c/Program Files/Amazon/AWSCLIV2" "$HOME/AppData/Local/Programs/Amazon/AWSCLIV2" "/c/Users/$USERNAME/AppData/Local/Programs/Amazon/AWSCLIV2"; do [ -x "$d/aws.exe" ] && { export PATH="$PATH:$d"; break; }; done
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PREFIX=${PREFIX:-ci-anel-sultanbek-1245}

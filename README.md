@@ -102,3 +102,5 @@ Run it locally (unchanged from the template): `cp .env.example .env && docker co
 * Immutable image tags + readiness-gated rollouts make deploys and rollbacks boring — which is the goal.
 
 Based on the course template [weeebdev-edu/css4005-final-project](https://github.com/weeebdev-edu/css4005-final-project).
+
+<!-- rolling update demo -->

@@ -1,0 +1,232 @@
+{
+    "NetworkAcls": [
+        {
+            "Associations": [
+                {
+                    "NetworkAclAssociationId": "aclassoc-0f961b459391d7881",
+                    "NetworkAclId": "acl-0c4227be56c8af2de",
+                    "SubnetId": "subnet-0f7642341cffbc67d"
+                },
+                {
+                    "NetworkAclAssociationId": "aclassoc-03df15232f2bffc5e",
+                    "NetworkAclId": "acl-0c4227be56c8af2de",
+                    "SubnetId": "subnet-07b2fc4ece8992e56"
+                }
+            ],
+            "Entries": [
+                {
+                    "CidrBlock": "10.39.10.0/24",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 1024,
+                        "To": 65535
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 100
+                },
+                {
+                    "CidrBlock": "10.39.11.0/24",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 1024,
+                        "To": 65535
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 101
+                },
+                {
+                    "CidrBlock": "10.39.20.0/24",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 0,
+                        "To": 65535
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 200
+                },
+                {
+                    "CidrBlock": "10.39.21.0/24",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 0,
+                        "To": 65535
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 201
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 443,
+                        "To": 443
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 300
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 80,
+                        "To": 80
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 310
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 53,
+                        "To": 53
+                    },
+                    "Protocol": "17",
+                    "RuleAction": "allow",
+                    "RuleNumber": 320
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": true,
+                    "PortRange": {
+                        "From": 123,
+                        "To": 123
+                    },
+                    "Protocol": "17",
+                    "RuleAction": "allow",
+                    "RuleNumber": 330
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": true,
+                    "Protocol": "-1",
+                    "RuleAction": "deny",
+                    "RuleNumber": 32767
+                },
+                {
+                    "CidrBlock": "10.39.0.0/24",
+                    "Egress": false,
+                    "Protocol": "-1",
+                    "RuleAction": "deny",
+                    "RuleNumber": 90
+                },
+                {
+                    "CidrBlock": "10.39.1.0/24",
+                    "Egress": false,
+                    "Protocol": "-1",
+                    "RuleAction": "deny",
+                    "RuleNumber": 91
+                },
+                {
+                    "CidrBlock": "10.39.10.0/24",
+                    "Egress": false,
+                    "PortRange": {
+                        "From": 3306,
+                        "To": 3306
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 100
+                },
+                {
+                    "CidrBlock": "10.39.11.0/24",
+                    "Egress": false,
+                    "PortRange": {
+                        "From": 3306,
+                        "To": 3306
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 101
+                },
+                {
+                    "CidrBlock": "10.39.20.0/24",
+                    "Egress": false,
+                    "PortRange": {
+                        "From": 3306,
+                        "To": 3306
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 200
+                },
+                {
+                    "CidrBlock": "10.39.21.0/24",
+                    "Egress": false,
+                    "PortRange": {
+                        "From": 3306,
+                        "To": 3306
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 201
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": false,
+                    "PortRange": {
+                        "From": 1024,
+                        "To": 65535
+                    },
+                    "Protocol": "6",
+                    "RuleAction": "allow",
+                    "RuleNumber": 400
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": false,
+                    "PortRange": {
+                        "From": 1024,
+                        "To": 65535
+                    },
+                    "Protocol": "17",
+                    "RuleAction": "allow",
+                    "RuleNumber": 410
+                },
+                {
+                    "CidrBlock": "0.0.0.0/0",
+                    "Egress": false,
+                    "Protocol": "-1",
+                    "RuleAction": "deny",
+                    "RuleNumber": 32767
+                }
+            ],
+            "IsDefault": false,
+            "NetworkAclId": "acl-0c4227be56c8af2de",
+            "Tags": [
+                {
+                    "Key": "Project",
+                    "Value": "ci-anel-sultanbek-1245"
+                },
+                {
+                    "Key": "Owner",
+                    "Value": "anel-sultanbek"
+                },
+                {
+                    "Key": "Name",
+                    "Value": "ci-anel-sultanbek-1245-db-nacl"
+                },
+                {
+                    "Key": "Course",
+                    "Value": "CSS4005"
+                },
+                {
+                    "Key": "ManagedBy",
+                    "Value": "terraform"
+                },
+                {
+                    "Key": "Theme",
+                    "Value": "campus-job-board"
+                }
+            ],
+            "VpcId": "vpc-0ccb1a4ec4d656207",
+            "OwnerId": "610475972116"
+        }
+    ]
+}

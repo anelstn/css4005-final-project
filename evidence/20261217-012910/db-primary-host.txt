@@ -1,0 +1,1 @@
+scripts/ssm-run.sh: line 13: aws: command not found

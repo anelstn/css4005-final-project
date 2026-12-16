@@ -1,0 +1,2 @@
+### systemctl status k3s --no-pager | head -15; ss -tulpn
+scripts/ssm-run.sh: line 13: aws: command not found

@@ -1,0 +1,4 @@
+### systemctl status k3s --no-pager | head -15; ss -tulpn
+SSM command 2fd76373-ff06-470e-b179-c82dd5fcd497 on i-08e7dc32403bcf771 (k3s-server): systemctl status k3s --no-pager | head -15; ss -tulpn
+
+aws: [ERROR]: 'charmap' codec can't encode character '\u25cf' in position 0: character maps to <undefined>

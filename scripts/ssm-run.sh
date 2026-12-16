@@ -2,6 +2,9 @@
 # Run a command on the k3s server through SSM Run Command (no SSH, no open ports)
 # and stream its output. Exit code = remote exit code.
 #   scripts/ssm-run.sh "kubectl -n campus get pods -o wide"
+# Windows Git Bash: put the AWS CLI on PATH if it is installed but not found
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"  # Git Bash: keep /ci-anel-.../ SSM names as they are
+command -v aws >/dev/null 2>&1 || for d in "/c/Program Files/Amazon/AWSCLIV2" "$HOME/AppData/Local/Programs/Amazon/AWSCLIV2" "/c/Users/$USERNAME/AppData/Local/Programs/Amazon/AWSCLIV2"; do [ -x "$d/aws.exe" ] && { export PATH="$PATH:$d"; break; }; done
 set -euo pipefail
 PREFIX=${PREFIX:-ci-anel-sultanbek-1245}
 CMD=${1:?command}

@@ -1,0 +1,40 @@
+### systemctl status k3s --no-pager | head -15; ss -tulpn
+SSM command beef78ce-3e02-47e2-b0af-24de657ee7f0 on i-08e7dc32403bcf771 (k3s-server): systemctl status k3s --no-pager | head -15; ss -tulpn
+● k3s.service - Lightweight Kubernetes
+     Loaded: loaded (/etc/systemd/system/k3s.service; enabled; preset: enabled)
+     Active: active (running) since Wed 2026-12-16 19:23:18 UTC; 1h 7min ago
+       Docs: https://k3s.io
+    Process: 528 ExecStartPre=/sbin/modprobe br_netfilter (code=exited, status=0/SUCCESS)
+    Process: 578 ExecStartPre=/sbin/modprobe overlay (code=exited, status=0/SUCCESS)
+   Main PID: 603 (k3s-server)
+      Tasks: 127
+     Memory: 743.6M (peak: 796.0M)
+        CPU: 4min 37.017s
+     CGroup: /system.slice/k3s.service
+             ├─ 603 "/usr/local/bin/k3s server"
+             ├─ 891 "containerd "
+             ├─2049 /var/lib/rancher/k3s/data/f4f5da8629862bd73ed8035ffb21878e5c967cb1a4baf7e67a6642c89df95dca/bin/containerd-shim-runc-v2 -namespace k8s.io -id 8290fb06a1810536ce486436a49f1bfcd1ba370010314c290bcec903c1d61e3d -address /run/k3s/containerd/containerd.sock
+             ├─2052 /var/lib/rancher/k3s/data/f4f5da8629862bd73ed8035ffb21878e5c967cb1a4baf7e67a6642c89df95dca/bin/containerd-shim-runc-v2 -namespace k8s.io -id 047c249539c8e035134d3defca6243a8114e5dd837ad4acde7df72b2f2552c3d -address /run/k3s/containerd/containerd.sock
+Netid State  Recv-Q Send-Q    Local Address:Port  Peer Address:PortProcess                                   
+udp   UNCONN 0      0            127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=326,fd=16))
+udp   UNCONN 0      0         127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=326,fd=14))
+udp   UNCONN 0      0      10.39.10.10%ens5:68         0.0.0.0:*    users:(("systemd-network",pid=477,fd=21))
+udp   UNCONN 0      0               0.0.0.0:8472       0.0.0.0:*                                             
+udp   UNCONN 0      0             127.0.0.1:323        0.0.0.0:*    users:(("chronyd",pid=618,fd=5))         
+udp   UNCONN 0      0                 [::1]:323           [::]:*    users:(("chronyd",pid=618,fd=6))         
+tcp   LISTEN 0      4096          127.0.0.1:10256      0.0.0.0:*    users:(("k3s-server",pid=603,fd=234))    
+tcp   LISTEN 0      4096          127.0.0.1:10257      0.0.0.0:*    users:(("k3s-server",pid=603,fd=208))    
+tcp   LISTEN 0      4096          127.0.0.1:10258      0.0.0.0:*    users:(("k3s-server",pid=603,fd=249))    
+tcp   LISTEN 0      4096          127.0.0.1:10259      0.0.0.0:*    users:(("k3s-server",pid=603,fd=216))    
+tcp   LISTEN 0      4096          127.0.0.1:10248      0.0.0.0:*    users:(("k3s-server",pid=603,fd=232))    
+tcp   LISTEN 0      4096          127.0.0.1:10249      0.0.0.0:*    users:(("k3s-server",pid=603,fd=236))    
+tcp   LISTEN 0      4096            0.0.0.0:22         0.0.0.0:*    users:(("systemd",pid=1,fd=87))          
+tcp   LISTEN 0      4096          127.0.0.1:6444       0.0.0.0:*    users:(("k3s-server",pid=603,fd=22))     
+tcp   LISTEN 0      4096      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=326,fd=15))
+tcp   LISTEN 0      4096         127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=326,fd=17))
+tcp   LISTEN 0      4096          127.0.0.1:10010      0.0.0.0:*    users:(("containerd",pid=891,fd=4))      
+tcp   LISTEN 0      4096                  *:6443             *:*    users:(("k3s-server",pid=603,fd=12))     
+tcp   LISTEN 0      4096               [::]:22            [::]:*    users:(("systemd",pid=1,fd=88))          
+tcp   LISTEN 0      4096                  *:10250            *:*    users:(("k3s-server",pid=603,fd=227))    
+
+status: Success

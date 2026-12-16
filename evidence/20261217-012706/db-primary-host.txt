@@ -1,0 +1,3 @@
+SSM command d41caced-a131-4e4c-9d32-763e2bd04ae5 on i-012e5b240bf9d4f49 (mysql-primary): systemctl status mysql --no-pager | head -12; ss -tulpn; lsblk -f; df -h /var/lib/mysql; systemctl list-timers 'mysql-*' --no-pager
+
+aws: [ERROR]: 'charmap' codec can't encode character '\u25cf' in position 0: character maps to <undefined>

@@ -1,0 +1,380 @@
+{
+    "SecurityGroups": [
+        {
+            "GroupId": "sg-06e4aecbdf5d766bd",
+            "IpPermissionsEgress": [
+                {
+                    "IpProtocol": "-1",
+                    "UserIdGroupPairs": [],
+                    "IpRanges": [
+                        {
+                            "Description": "egress via NAT / S3 endpoint (images, AWS APIs, MySQL)",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ],
+            "Tags": [
+                {
+                    "Key": "Name",
+                    "Value": "ci-anel-sultanbek-1245-k3s-nodes-sg"
+                },
+                {
+                    "Key": "Project",
+                    "Value": "ci-anel-sultanbek-1245"
+                },
+                {
+                    "Key": "Course",
+                    "Value": "CSS4005"
+                },
+                {
+                    "Key": "ManagedBy",
+                    "Value": "terraform"
+                },
+                {
+                    "Key": "Theme",
+                    "Value": "campus-job-board"
+                },
+                {
+                    "Key": "Owner",
+                    "Value": "anel-sultanbek"
+                }
+            ],
+            "VpcId": "vpc-0ccb1a4ec4d656207",
+            "SecurityGroupArn": "arn:aws:ec2:us-east-1:610475972116:security-group/sg-06e4aecbdf5d766bd",
+            "OwnerId": "610475972116",
+            "GroupName": "ci-anel-sultanbek-1245-k3s-nodes-sg",
+            "Description": "k3s server and agents (app tier)",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 80,
+                    "ToPort": 80,
+                    "UserIdGroupPairs": [
+                        {
+                            "Description": "ingress traffic forwarded between nodes (servicelb)",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-06e4aecbdf5d766bd"
+                        },
+                        {
+                            "Description": "HTTP from the ALB only (Traefik ingress)",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-0a721dcdeb37af30c"
+                        }
+                    ],
+                    "IpRanges": [],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                },
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 6443,
+                    "ToPort": 6443,
+                    "UserIdGroupPairs": [
+                        {
+                            "Description": "k3s API (agents join the server)",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-06e4aecbdf5d766bd"
+                        }
+                    ],
+                    "IpRanges": [],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                },
+                {
+                    "IpProtocol": "udp",
+                    "FromPort": 8472,
+                    "ToPort": 8472,
+                    "UserIdGroupPairs": [
+                        {
+                            "Description": "flannel VXLAN pod network between nodes",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-06e4aecbdf5d766bd"
+                        }
+                    ],
+                    "IpRanges": [],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                },
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 10250,
+                    "ToPort": 10250,
+                    "UserIdGroupPairs": [
+                        {
+                            "Description": "kubelet API / metrics-server between nodes",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-06e4aecbdf5d766bd"
+                        }
+                    ],
+                    "IpRanges": [],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ]
+        },
+        {
+            "GroupId": "sg-05aecf8e645d10097",
+            "IpPermissionsEgress": [
+                {
+                    "IpProtocol": "-1",
+                    "UserIdGroupPairs": [],
+                    "IpRanges": [
+                        {
+                            "Description": "egress via NAT / S3 endpoint (patches, SSM, backups to S3)",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ],
+            "Tags": [
+                {
+                    "Key": "Name",
+                    "Value": "ci-anel-sultanbek-1245-db-sg"
+                },
+                {
+                    "Key": "Course",
+                    "Value": "CSS4005"
+                },
+                {
+                    "Key": "Owner",
+                    "Value": "anel-sultanbek"
+                },
+                {
+                    "Key": "ManagedBy",
+                    "Value": "terraform"
+                },
+                {
+                    "Key": "Theme",
+                    "Value": "campus-job-board"
+                },
+                {
+                    "Key": "Project",
+                    "Value": "ci-anel-sultanbek-1245"
+                }
+            ],
+            "VpcId": "vpc-0ccb1a4ec4d656207",
+            "SecurityGroupArn": "arn:aws:ec2:us-east-1:610475972116:security-group/sg-05aecf8e645d10097",
+            "OwnerId": "610475972116",
+            "GroupName": "ci-anel-sultanbek-1245-db-sg",
+            "Description": "Self-hosted MySQL primary and replica (db tier)",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 3306,
+                    "ToPort": 3306,
+                    "UserIdGroupPairs": [
+                        {
+                            "Description": "MySQL from the app tier only",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-06e4aecbdf5d766bd"
+                        },
+                        {
+                            "Description": "MySQL replication between primary and replica",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-05aecf8e645d10097"
+                        }
+                    ],
+                    "IpRanges": [],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ]
+        },
+        {
+            "GroupId": "sg-0a721dcdeb37af30c",
+            "IpPermissionsEgress": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 80,
+                    "ToPort": 80,
+                    "UserIdGroupPairs": [
+                        {
+                            "Description": "to the Traefik ingress on the k3s nodes",
+                            "UserId": "610475972116",
+                            "GroupId": "sg-06e4aecbdf5d766bd"
+                        }
+                    ],
+                    "IpRanges": [],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ],
+            "Tags": [
+                {
+                    "Key": "Course",
+                    "Value": "CSS4005"
+                },
+                {
+                    "Key": "ManagedBy",
+                    "Value": "terraform"
+                },
+                {
+                    "Key": "Owner",
+                    "Value": "anel-sultanbek"
+                },
+                {
+                    "Key": "Project",
+                    "Value": "ci-anel-sultanbek-1245"
+                },
+                {
+                    "Key": "Theme",
+                    "Value": "campus-job-board"
+                },
+                {
+                    "Key": "Name",
+                    "Value": "ci-anel-sultanbek-1245-alb-sg"
+                }
+            ],
+            "VpcId": "vpc-0ccb1a4ec4d656207",
+            "SecurityGroupArn": "arn:aws:ec2:us-east-1:610475972116:security-group/sg-0a721dcdeb37af30c",
+            "OwnerId": "610475972116",
+            "GroupName": "ci-anel-sultanbek-1245-alb-sg",
+            "Description": "ALB: the only internet-facing entry point (80/443)",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 80,
+                    "ToPort": 80,
+                    "UserIdGroupPairs": [],
+                    "IpRanges": [
+                        {
+                            "Description": "HTTP from the internet (redirected to HTTPS)",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                },
+                {
+                    "IpProtocol": "tcp",
+                    "FromPort": 443,
+                    "ToPort": 443,
+                    "UserIdGroupPairs": [],
+                    "IpRanges": [
+                        {
+                            "Description": "HTTPS from the internet",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ]
+        },
+        {
+            "GroupId": "sg-06beb4476981894ff",
+            "IpPermissionsEgress": [
+                {
+                    "IpProtocol": "-1",
+                    "UserIdGroupPairs": [],
+                    "IpRanges": [
+                        {
+                            "Description": "to the internet (package mirrors, AWS APIs, ECR, k3s install)",
+                            "CidrIp": "0.0.0.0/0"
+                        }
+                    ],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ],
+            "Tags": [
+                {
+                    "Key": "Course",
+                    "Value": "CSS4005"
+                },
+                {
+                    "Key": "Owner",
+                    "Value": "anel-sultanbek"
+                },
+                {
+                    "Key": "ManagedBy",
+                    "Value": "terraform"
+                },
+                {
+                    "Key": "Theme",
+                    "Value": "campus-job-board"
+                },
+                {
+                    "Key": "Project",
+                    "Value": "ci-anel-sultanbek-1245"
+                },
+                {
+                    "Key": "Name",
+                    "Value": "ci-anel-sultanbek-1245-nat-sg"
+                }
+            ],
+            "VpcId": "vpc-0ccb1a4ec4d656207",
+            "SecurityGroupArn": "arn:aws:ec2:us-east-1:610475972116:security-group/sg-06beb4476981894ff",
+            "OwnerId": "610475972116",
+            "GroupName": "ci-anel-sultanbek-1245-nat-sg",
+            "Description": "NAT instance: forwards egress of the private app and db subnets",
+            "IpPermissions": [
+                {
+                    "IpProtocol": "-1",
+                    "UserIdGroupPairs": [],
+                    "IpRanges": [
+                        {
+                            "Description": "egress traffic from the private app/db subnets only",
+                            "CidrIp": "10.39.11.0/24"
+                        },
+                        {
+                            "Description": "egress traffic from the private app/db subnets only",
+                            "CidrIp": "10.39.20.0/24"
+                        },
+                        {
+                            "Description": "egress traffic from the private app/db subnets only",
+                            "CidrIp": "10.39.21.0/24"
+                        },
+                        {
+                            "Description": "egress traffic from the private app/db subnets only",
+                            "CidrIp": "10.39.10.0/24"
+                        }
+                    ],
+                    "Ipv6Ranges": [],
+                    "PrefixListIds": []
+                }
+            ]
+        },
+        {
+            "GroupId": "sg-06d522609c5e840ac",
+            "IpPermissionsEgress": [],
+            "Tags": [
+                {
+                    "Key": "ManagedBy",
+                    "Value": "terraform"
+                },
+                {
+                    "Key": "Project",
+                    "Value": "ci-anel-sultanbek-1245"
+                },
+                {
+                    "Key": "Course",
+                    "Value": "CSS4005"
+                },
+                {
+                    "Key": "Name",
+                    "Value": "ci-anel-sultanbek-1245-default-deny"
+                },
+                {
+                    "Key": "Owner",
+                    "Value": "anel-sultanbek"
+                },
+                {
+                    "Key": "Theme",
+                    "Value": "campus-job-board"
+                }
+            ],
+            "VpcId": "vpc-0ccb1a4ec4d656207",
+            "SecurityGroupArn": "arn:aws:ec2:us-east-1:610475972116:security-group/sg-06d522609c5e840ac",
+            "OwnerId": "610475972116",
+            "GroupName": "default",
+            "Description": "default VPC security group",
+            "IpPermissions": []
+        }
+    ]
+}

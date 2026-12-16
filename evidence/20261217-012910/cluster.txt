@@ -1,0 +1,10 @@
+### kubectl get nodes -o wide -L topology.kubernetes.io/zone,campus/role
+scripts/ssm-run.sh: line 13: aws: command not found
+### kubectl -n campus get deploy,rs,pods,svc,ingress,hpa,pdb -o wide
+scripts/ssm-run.sh: line 13: aws: command not found
+### kubectl -n campus rollout history deploy/campus-jobs
+scripts/ssm-run.sh: line 13: aws: command not found
+### kubectl -n campus describe hpa campus-jobs
+scripts/ssm-run.sh: line 13: aws: command not found
+### kubectl -n monitoring get pods -o wide; kubectl -n logging get pods -o wide
+scripts/ssm-run.sh: line 13: aws: command not found

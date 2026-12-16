@@ -1,0 +1,92 @@
+### kubectl get nodes -o wide -L topology.kubernetes.io/zone,campus/role
+SSM command 89f83481-a410-40de-977e-e966bdef12a3 on i-08e7dc32403bcf771 (k3s-server): kubectl get nodes -o wide -L topology.kubernetes.io/zone,campus/role
+NAME                  STATUS   ROLES                  AGE   VERSION         INTERNAL-IP    EXTERNAL-IP   OS-IMAGE             KERNEL-VERSION   CONTAINER-RUNTIME            ZONE         ROLE
+i-08be74b7197145a50   Ready    <none>                 75m   v1.33.13+k3s2   10.39.11.36    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-aws   containerd://2.2.5-k3s1.33   us-east-1b   worker
+i-09da1a35c54273be0   Ready    <none>                 73m   v1.33.13+k3s2   10.39.10.141   <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-aws   containerd://2.2.5-k3s1.33   us-east-1a   worker
+ip-10-39-10-10        Ready    control-plane,master   78m   v1.33.13+k3s2   10.39.10.10    <none>        Ubuntu 24.04.5 LTS   7.0.0-1021-aws   containerd://2.2.5-k3s1.33   us-east-1a   control-plane
+
+status: Success
+### kubectl -n campus get deploy,rs,pods,svc,ingress,hpa,pdb -o wide
+SSM command 6d3463b4-31ae-45a4-9ce7-34c2dcc5fddf on i-08e7dc32403bcf771 (k3s-server): kubectl -n campus get deploy,rs,pods,svc,ingress,hpa,pdb -o wide
+NAME                          READY   UP-TO-DATE   AVAILABLE   AGE   CONTAINERS   IMAGES                                                                                         SELECTOR
+deployment.apps/campus-jobs   2/2     2            2           20m   app          610475972116.dkr.ecr.us-east-1.amazonaws.com/ci-anel-sultanbek-1245/campus-jobs:155332da0282   app=campus-jobs
+
+NAME                                     DESIRED   CURRENT   READY   AGE   CONTAINERS   IMAGES                                                                                         SELECTOR
+replicaset.apps/campus-jobs-578cd985c4   2         2         2       20m   app          610475972116.dkr.ecr.us-east-1.amazonaws.com/ci-anel-sultanbek-1245/campus-jobs:155332da0282   app=campus-jobs,pod-template-hash=578cd985c4
+
+NAME                               READY   STATUS    RESTARTS      AGE   IP          NODE                  NOMINATED NODE   READINESS GATES
+pod/campus-jobs-578cd985c4-28kq4   1/1     Running   1 (20m ago)   20m   10.42.1.4   i-08be74b7197145a50   <none>           <none>
+pod/campus-jobs-578cd985c4-ck4c2   1/1     Running   0             20m   10.42.2.4   i-09da1a35c54273be0   <none>           <none>
+
+NAME                  TYPE        CLUSTER-IP     EXTERNAL-IP   PORT(S)   AGE   SELECTOR
+service/campus-jobs   ClusterIP   10.43.119.97   <none>        80/TCP    20m   app=campus-jobs
+
+NAME                                    CLASS     HOSTS   ADDRESS                                PORTS   AGE
+ingress.networking.k8s.io/campus-jobs   traefik   *       10.39.10.10,10.39.10.141,10.39.11.36   80      20m
+
+NAME                                              REFERENCE                TARGETS       MINPODS   MAXPODS   REPLICAS   AGE
+horizontalpodautoscaler.autoscaling/campus-jobs   Deployment/campus-jobs   cpu: 6%/70%   2         8         2          20m
+
+NAME                                     MIN AVAILABLE   MAX UNAVAILABLE   ALLOWED DISRUPTIONS   AGE
+poddisruptionbudget.policy/campus-jobs   1               N/A               1                     20m
+
+status: Success
+### kubectl -n campus rollout history deploy/campus-jobs
+SSM command 163f1451-15e3-4501-b2cd-dd8d378a9de3 on i-08e7dc32403bcf771 (k3s-server): kubectl -n campus rollout history deploy/campus-jobs
+deployment.apps/campus-jobs 
+REVISION  CHANGE-CAUSE
+1         deploy 155332da0282 db=10.39.20.10 2026-12-16T20:10:14Z
+
+
+status: Success
+### kubectl -n campus describe hpa campus-jobs
+SSM command 291a537b-cb53-4333-a3a2-8d28f1e16e05 on i-08e7dc32403bcf771 (k3s-server): kubectl -n campus describe hpa campus-jobs
+Name:                                                  campus-jobs
+Namespace:                                             campus
+Labels:                                                <none>
+Annotations:                                           <none>
+CreationTimestamp:                                     Wed, 16 Dec 2026 20:10:13 +0000
+Reference:                                             Deployment/campus-jobs
+Metrics:                                               ( current / target )
+  resource cpu on pods  (as a percentage of request):  5% (5m) / 70%
+Min replicas:                                          2
+Max replicas:                                          8
+Behavior:
+  Scale Up:
+    Stabilization Window: 60 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 2  Period: 60 seconds
+  Scale Down:
+    Stabilization Window: 300 seconds
+    Select Policy: Max
+    Policies:
+      - Type: Pods  Value: 1  Period: 60 seconds
+Deployment pods:    2 current / 2 desired
+Conditions:
+  Type            Status  Reason            Message
+  ----            ------  ------            -------
+  AbleToScale     True    ReadyForNewScale  recommended size matches current size
+  ScalingActive   True    ValidMetricFound  the HPA was able to successfully calculate a replica count from cpu resource utilization (percentage of request)
+  ScalingLimited  True    TooFewReplicas    the desired replica count is less than the minimum replica count
+Events:
+  Type     Reason                        Age   From                       Message
+  ----     ------                        ----  ----                       -------
+  Warning  FailedGetResourceMetric       20m   horizontal-pod-autoscaler  failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedComputeMetricsReplicas  20m   horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: unable to get metrics for resource cpu: no metrics returned from resource metrics API
+  Warning  FailedGetResourceMetric       20m   horizontal-pod-autoscaler  failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+  Warning  FailedComputeMetricsReplicas  20m   horizontal-pod-autoscaler  invalid metrics (1 invalid out of 1), first error is: failed to get cpu resource metric value: failed to get cpu utilization: did not receive metrics for targeted pods (pods might be unready)
+
+status: Success
+### kubectl -n monitoring get pods -o wide; kubectl -n logging get pods -o wide
+SSM command 03e3393c-4516-49f8-8d9b-c3b6d03ca489 on i-08e7dc32403bcf771 (k3s-server): kubectl -n monitoring get pods -o wide; kubectl -n logging get pods -o wide
+NAME                                  READY   STATUS    RESTARTS      AGE   IP           NODE             NOMINATED NODE   READINESS GATES
+grafana-7c6f97f845-m2dgk              1/1     Running   1 (68m ago)   78m   10.42.0.19   ip-10-39-10-10   <none>           <none>
+kube-state-metrics-6b7676ccf4-d8xhb   1/1     Running   1 (68m ago)   78m   10.42.0.15   ip-10-39-10-10   <none>           <none>
+prometheus-8fc6f4f9b-pmcnb            1/1     Running   1 (68m ago)   78m   10.42.0.20   ip-10-39-10-10   <none>           <none>
+NAME               READY   STATUS    RESTARTS      AGE   IP           NODE                  NOMINATED NODE   READINESS GATES
+fluent-bit-hbtwm   1/1     Running   1 (68m ago)   78m   10.42.0.13   ip-10-39-10-10        <none>           <none>
+fluent-bit-mqnrq   1/1     Running   0             75m   10.42.1.2    i-08be74b7197145a50   <none>           <none>
+fluent-bit-thq4t   1/1     Running   0             73m   10.42.2.2    i-09da1a35c54273be0   <none>           <none>
+
+status: Success

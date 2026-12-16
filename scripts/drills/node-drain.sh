@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
 # Node failure drill: cordon + drain one agent, show pods rescheduled, uncordon.
+# Windows Git Bash: put the AWS CLI on PATH if it is installed but not found
+export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL="*"  # Git Bash: keep /ci-anel-.../ SSM names as they are
+command -v aws >/dev/null 2>&1 || for d in "/c/Program Files/Amazon/AWSCLIV2" "$HOME/AppData/Local/Programs/Amazon/AWSCLIV2" "/c/Users/$USERNAME/AppData/Local/Programs/Amazon/AWSCLIV2"; do [ -x "$d/aws.exe" ] && { export PATH="$PATH:$d"; break; }; done
 set -euo pipefail
 cd "$(dirname "$0")/.."
 NODE=${1:-}

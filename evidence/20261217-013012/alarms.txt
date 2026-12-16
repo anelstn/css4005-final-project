@@ -1,0 +1,12 @@
+---------------------------------------------------------------------------------
+|                                DescribeAlarms                                 |
++--------------------------------------------------------------+--------+-------+
+|  ci-anel-sultanbek-1245-5xx-above-10-per-min                 |  OK    |  10.0 |
+|  ci-anel-sultanbek-1245-k3s-agents-cpu-above-70              |  OK    |  70.0 |
+|  ci-anel-sultanbek-1245-k3s-server-cpu-above-70              |  OK    |  70.0 |
+|  ci-anel-sultanbek-1245-mysql-primary-data-disk-above-80pct  |  OK    |  80.0 |
+|  ci-anel-sultanbek-1245-mysql-replica-data-disk-above-80pct  |  OK    |  80.0 |
+|  ci-anel-sultanbek-1245-mysql-replication-lag-above-60s      |  ALARM |  60.0 |
+|  ci-anel-sultanbek-1245-p95-latency-above-1s                 |  OK    |  1.0  |
+|  ci-anel-sultanbek-1245-unhealthy-targets                    |  OK    |  0.0  |
++--------------------------------------------------------------+--------+-------+

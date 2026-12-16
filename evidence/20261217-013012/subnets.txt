@@ -1,0 +1,10 @@
+-----------------------------------------------------------------------------
+|                              DescribeSubnets                              |
++-------------------------------------------+----------------+--------------+
+|  ci-anel-sultanbek-1245-public-us-east-1b |  10.39.1.0/24  |  us-east-1b  |
+|  ci-anel-sultanbek-1245-public-us-east-1a |  10.39.0.0/24  |  us-east-1a  |
+|  ci-anel-sultanbek-1245-db-us-east-1b     |  10.39.21.0/24 |  us-east-1b  |
+|  ci-anel-sultanbek-1245-app-us-east-1b    |  10.39.11.0/24 |  us-east-1b  |
+|  ci-anel-sultanbek-1245-db-us-east-1a     |  10.39.20.0/24 |  us-east-1a  |
+|  ci-anel-sultanbek-1245-app-us-east-1a    |  10.39.10.0/24 |  us-east-1a  |
++-------------------------------------------+----------------+--------------+

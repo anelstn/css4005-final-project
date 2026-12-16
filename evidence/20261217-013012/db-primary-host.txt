@@ -1,0 +1,46 @@
+SSM command 19ce9962-a49f-44cf-8318-5fd4612437ea on i-012e5b240bf9d4f49 (mysql-primary): systemctl status mysql --no-pager | head -12; ss -tulpn; lsblk -f; df -h /var/lib/mysql; systemctl list-timers 'mysql-*' --no-pager
+● mysql.service - MySQL Community Server
+     Loaded: loaded (/usr/lib/systemd/system/mysql.service; enabled; preset: enabled)
+     Active: active (running) since Wed 2026-12-16 19:23:38 UTC; 1h 7min ago
+    Process: 556 ExecStartPre=/usr/share/mysql/mysql-systemd-start pre (code=exited, status=0/SUCCESS)
+   Main PID: 791 (mysqld)
+     Status: "Server is operational"
+      Tasks: 42 (limit: 639)
+     Memory: 390.3M (peak: 416.3M)
+        CPU: 27.547s
+     CGroup: /system.slice/mysql.service
+             └─791 /usr/sbin/mysqld
+
+Netid State  Recv-Q Send-Q    Local Address:Port  Peer Address:PortProcess                                   
+udp   UNCONN 0      0             127.0.0.1:323        0.0.0.0:*    users:(("chronyd",pid=719,fd=5))         
+udp   UNCONN 0      0            127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=370,fd=16))
+udp   UNCONN 0      0         127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=370,fd=14))
+udp   UNCONN 0      0      10.39.20.10%ens5:68         0.0.0.0:*    users:(("systemd-network",pid=494,fd=21))
+udp   UNCONN 0      0                 [::1]:323           [::]:*    users:(("chronyd",pid=719,fd=6))         
+tcp   LISTEN 0      150             0.0.0.0:3306       0.0.0.0:*    users:(("mysqld",pid=791,fd=24))         
+tcp   LISTEN 0      4096      127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=370,fd=15))
+tcp   LISTEN 0      4096            0.0.0.0:22         0.0.0.0:*    users:(("systemd",pid=1,fd=86))          
+tcp   LISTEN 0      70            127.0.0.1:33060      0.0.0.0:*    users:(("mysqld",pid=791,fd=21))         
+tcp   LISTEN 0      4096         127.0.0.54:53         0.0.0.0:*    users:(("systemd-resolve",pid=370,fd=17))
+tcp   LISTEN 0      4096               [::]:22            [::]:*    users:(("systemd",pid=1,fd=87))          
+NAME         FSTYPE   FSVER LABEL           UUID                                 FSAVAIL FSUSE% MOUNTPOINTS
+loop0        squashfs 4.0                                                              0   100% /snap/amazon-ssm-agent/13349
+loop1        squashfs 4.0                                                              0   100% /snap/core22/3177
+loop2        squashfs 4.0                                                              0   100% /snap/snapd/28332
+nvme0n1                                                                                         
+├─nvme0n1p1  ext4     1.0   cloudimg-rootfs 3d9f3efa-bc86-464f-a5ff-28af13ce0d79    5.5G    36% /
+├─nvme0n1p14                                                                                    
+├─nvme0n1p15 vfat     FAT32 UEFI            D3BA-ACD8                              98.2M     6% /boot/efi
+└─nvme0n1p16 ext4     1.0   BOOT            77cb78ba-801a-4f51-9035-cc3cdd4d221d  705.2M    13% /boot
+nvme1n1      xfs            mysqldata       3746e756-5e86-421f-8303-f7b70cbcb2bd    9.5G     4% /var/lib/mysql
+Filesystem      Size  Used Avail Use% Mounted on
+/dev/nvme1n1     10G  421M  9.6G   5% /var/lib/mysql
+NEXT                           LEFT LAST                             PASSED UNIT                    ACTIVATES
+Wed 2026-12-16 20:32:03 UTC     43s Wed 2026-12-16 20:31:17 UTC      1s ago mysql-metrics.timer     mysql-metrics.service
+Wed 2026-12-16 20:35:19 UTC 4min 0s Wed 2026-12-16 20:30:17 UTC 1min 1s ago mysql-binlog-ship.timer mysql-binlog-ship.service
+Wed 2026-12-16 21:00:04 UTC   28min Wed 2026-12-16 20:00:49 UTC   30min ago mysql-backup.timer      mysql-backup.service
+
+3 timers listed.
+Pass --all to see loaded but inactive timers, too.
+
+status: Success
