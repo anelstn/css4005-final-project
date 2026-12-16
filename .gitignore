@@ -15,6 +15,10 @@ data/
 *.tfstate.*
 *.tfvars
 !*.tfvars.example
+# the variant values (no secrets) are committed on purpose
+!terraform/terraform.tfvars
+backend.hcl
+*.tfplan
 # keys
 *.pem
 *.key

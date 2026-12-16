@@ -21,6 +21,9 @@ class LocalStorage:
     def get(self, key: str) -> bytes:
         return (self.root / key).read_bytes()
 
+    def presign(self, key: str, filename: str, expires: int) -> str | None:
+        return None  # local files are streamed by the app
+
     def check(self) -> bool:
         return self.root.is_dir()
 
@@ -28,15 +31,29 @@ class LocalStorage:
 class S3Storage:
     def __init__(self, bucket: str):
         import boto3
+        from botocore.config import Config
 
         self.bucket = bucket
-        self.client = boto3.client("s3")
+        # SigV4 is required for presigned URLs of SSE-KMS encrypted objects
+        self.client = boto3.client("s3", config=Config(signature_version="s3v4"))
 
     def put(self, key: str, data: bytes, content_type: str) -> None:
         self.client.put_object(Bucket=self.bucket, Key=key, Body=data, ContentType=content_type)
 
     def get(self, key: str) -> bytes:
         return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+
+    def presign(self, key: str, filename: str, expires: int) -> str | None:
+        """Short-lived download link signed with the instance role (no keys)."""
+        return self.client.generate_presigned_url(
+            "get_object",
+            Params={
+                "Bucket": self.bucket,
+                "Key": key,
+                "ResponseContentDisposition": f'attachment; filename="{filename}"',
+            },
+            ExpiresIn=expires,
+        )
 
     def check(self) -> bool:
         try:
@@ -57,6 +74,11 @@ class GCSStorage:
 
     def get(self, key: str) -> bytes:
         return self.bucket.blob(key).download_as_bytes()
+
+    def presign(self, key: str, filename: str, expires: int) -> str | None:
+        from datetime import timedelta
+
+        return self.bucket.blob(key).generate_signed_url(expiration=timedelta(seconds=expires), version="v4")
 
     def check(self) -> bool:
         try:

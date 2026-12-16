@@ -1,0 +1,9 @@
+#!/bin/bash
+# Removes Kubernetes nodes whose EC2 instance no longer runs (ASG scale-in / replacement).
+set -euo pipefail
+. /etc/campus/env
+export KUBECONFIG AWS_DEFAULT_REGION=$REGION
+for n in $(kubectl get nodes -l campus/role=worker -o jsonpath='{range .items[*]}{.metadata.name}{" "}{.status.conditions[?(@.type=="Ready")].status}{"\n"}{end}' | awk '$2!="True"{print $1}'); do
+  state=$(aws ec2 describe-instances --instance-ids "$n" --query 'Reservations[0].Instances[0].State.Name' --output text 2>/dev/null || echo gone)
+  case "$state" in running|pending) ;; *) echo "deleting node $n (instance $state)"; kubectl delete node "$n" --wait=false ;; esac
+done

@@ -1,0 +1,253 @@
+#!/bin/bash
+# MySQL ${role} for ${prefix}. Rendered by Terraform; contains NO secrets:
+# passwords are read at boot from SSM Parameter Store with the instance role.
+set -euo pipefail
+exec > >(tee -a /var/log/campus-bootstrap.log) 2>&1
+echo "=== bootstrap mysql-${role} $(date -Is) ==="
+
+REGION="${region}"
+PREFIX="${prefix}"
+ROLE="${role}"
+PRIMARY_IP="${primary_ip}"
+BUCKET="${bucket}"
+export AWS_DEFAULT_REGION="$REGION" DEBIAN_FRONTEND=noninteractive
+
+# ---------- OS hardening & patching ----------
+apt-get update -y
+apt-get install -y unattended-upgrades jq xfsprogs gzip unzip curl
+dpkg-reconfigure -f noninteractive unattended-upgrades
+if ! command -v aws >/dev/null; then   # AWS CLI v2 (official bundle, not snap: works under NoNewPrivileges)
+  curl -fsSLo /tmp/awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+  unzip -q -o /tmp/awscliv2.zip -d /tmp && /tmp/aws/install --update && rm -rf /tmp/aws /tmp/awscliv2.zip
+fi
+
+# ---------- separate data disk -> /var/lib/mysql ----------
+DEV=""
+for _ in $(seq 1 90); do
+  for d in /dev/nvme1n1 /dev/xvdf /dev/sdf; do
+    if [ -b "$d" ]; then DEV="$d"; break 2; fi
+  done
+  sleep 5
+done
+[ -n "$DEV" ] || { echo "data disk not attached"; exit 1; }
+blkid "$DEV" >/dev/null 2>&1 || mkfs.xfs -L mysqldata "$DEV"
+mkdir -p /var/lib/mysql
+grep -q "LABEL=mysqldata" /etc/fstab || echo "LABEL=mysqldata /var/lib/mysql xfs defaults,nofail,noatime 0 2" >> /etc/fstab
+mount -a
+
+# ---------- MySQL config (written before install so first init uses it) ----------
+mkdir -p /etc/mysql/mysql.conf.d
+cat > /etc/mysql/mysql.conf.d/zz-campus.cnf <<CNF
+[mysqld]
+server-id                  = ${server_id}
+bind-address               = 0.0.0.0
+log_bin                    = mysql-bin
+binlog_format              = ROW
+gtid_mode                  = ON
+enforce_gtid_consistency   = ON
+log_replica_updates        = ON
+binlog_expire_logs_seconds = $((${retention_days} * 86400))
+sync_binlog                = 1
+innodb_flush_log_at_trx_commit = 1
+innodb_buffer_pool_size    = 256M
+max_connections            = 150
+slow_query_log             = 1
+long_query_time            = 1
+local_infile               = 0
+skip_name_resolve          = ON
+# variant password policy: min length ${pw_min_length}, symbol required = ${pw_symbols}
+loose_validate_password.length             = ${pw_min_length}
+loose_validate_password.policy             = MEDIUM
+loose_validate_password.mixed_case_count   = 1
+loose_validate_password.number_count       = 1
+loose_validate_password.special_char_count = ${pw_symbols}
+CNF
+if [ "$ROLE" = "replica" ]; then
+  printf 'read_only = ON\nsuper_read_only = ON\nrelay_log = relay-bin\n' >> /etc/mysql/mysql.conf.d/zz-campus.cnf
+fi
+
+apt-get install -y mysql-server mysql-client
+systemctl enable --now mysql
+
+p() { aws ssm get-parameter --with-decryption --name "/$PREFIX/$1" --query Parameter.Value --output text; }
+
+# ---------- password policy component (persistent) ----------
+if [ "$(mysql -NBe "SELECT COUNT(*) FROM mysql.component WHERE component_urn LIKE '%validate_password%'")" = "0" ]; then
+  mysql -e "INSTALL COMPONENT 'file://component_validate_password'"
+fi
+mysql -e "SET PERSIST validate_password.length = ${pw_min_length};
+          SET PERSIST validate_password.policy = 'MEDIUM';
+          SET PERSIST validate_password.special_char_count = ${pw_symbols};"
+
+# ---------- OS user for backups/metrics: MySQL auth_socket, no password anywhere ----------
+id dbops >/dev/null 2>&1 || useradd --system --create-home --home-dir /var/lib/dbops --shell /usr/sbin/nologin dbops
+usermod -aG mysql dbops   # read closed binlogs for shipping
+
+if [ "$ROLE" = "primary" ]; then
+  ADMIN_PW=$(p db/admin_password); RW_PW=$(p db/app_rw_password)
+  RO_PW=$(p db/app_ro_password);   REPL_PW=$(p db/repl_password)
+  # Users are created on the primary and reach the replica through replication.
+  # ALTER on every boot keeps MySQL in sync with SSM (rotation, ADR-0006).
+  mysql <<SQL
+CREATE DATABASE IF NOT EXISTS campus CHARACTER SET utf8mb4;
+CREATE USER IF NOT EXISTS 'admin'@'localhost' IDENTIFIED BY '$ADMIN_PW';
+CREATE USER IF NOT EXISTS 'admin'@'${db_net}' IDENTIFIED BY '$ADMIN_PW';
+CREATE USER IF NOT EXISTS 'app_rw'@'${app_net}' IDENTIFIED BY '$RW_PW' WITH MAX_USER_CONNECTIONS 60;
+CREATE USER IF NOT EXISTS 'app_ro'@'${app_net}' IDENTIFIED BY '$RO_PW' WITH MAX_USER_CONNECTIONS 10;
+CREATE USER IF NOT EXISTS 'app_ro'@'${db_net}' IDENTIFIED BY '$RO_PW' WITH MAX_USER_CONNECTIONS 10;
+CREATE USER IF NOT EXISTS 'repl'@'${db_net}' IDENTIFIED BY '$REPL_PW';
+CREATE USER IF NOT EXISTS 'dbops'@'localhost' IDENTIFIED WITH auth_socket;
+ALTER USER 'admin'@'localhost' IDENTIFIED BY '$ADMIN_PW';
+ALTER USER 'admin'@'${db_net}' IDENTIFIED BY '$ADMIN_PW';
+ALTER USER 'app_ro'@'${app_net}' IDENTIFIED BY '$RO_PW';
+ALTER USER 'app_ro'@'${db_net}' IDENTIFIED BY '$RO_PW';
+ALTER USER 'repl'@'${db_net}' IDENTIFIED BY '$REPL_PW';
+-- admin: schema owner, used by humans/migrations only (never by the app)
+GRANT ALL PRIVILEGES ON campus.* TO 'admin'@'localhost', 'admin'@'${db_net}' WITH GRANT OPTION;
+-- app_rw: DML on the app schema (+ CREATE/ALTER/INDEX: the app creates its table at startup)
+GRANT SELECT, INSERT, UPDATE, DELETE, CREATE, ALTER, INDEX ON campus.* TO 'app_rw'@'${app_net}';
+-- app_ro: read only, for reports and the replica
+GRANT SELECT ON campus.* TO 'app_ro'@'${app_net}', 'app_ro'@'${db_net}';
+GRANT REPLICATION SLAVE, REPLICATION CLIENT ON *.* TO 'repl'@'${db_net}';
+GRANT SELECT, SHOW VIEW, TRIGGER, LOCK TABLES, EVENT, PROCESS, RELOAD, REPLICATION CLIENT ON *.* TO 'dbops'@'localhost';
+SQL
+  # app_rw is NOT re-altered on boot: rotation uses MySQL dual passwords (scripts/rotate-app-rw.sh)
+  unset ADMIN_PW RW_PW RO_PW REPL_PW
+else
+  REPL_PW=$(p db/repl_password)
+  if ! mysql -NBe "SHOW REPLICA STATUS" | grep -q .; then
+    echo "waiting for primary $PRIMARY_IP ..."
+    for _ in $(seq 1 120); do
+      mysqladmin --connect-timeout=3 -h "$PRIMARY_IP" -urepl -p"$REPL_PW" --get-server-public-key ping >/dev/null 2>&1 && break
+      sleep 10
+    done
+    mysql <<SQL
+CHANGE REPLICATION SOURCE TO SOURCE_HOST='$PRIMARY_IP', SOURCE_PORT=3306, SOURCE_USER='repl',
+  SOURCE_PASSWORD='$REPL_PW', SOURCE_AUTO_POSITION=1, GET_SOURCE_PUBLIC_KEY=1, SOURCE_CONNECT_RETRY=10;
+START REPLICA;
+SQL
+  fi
+  unset REPL_PW
+fi
+
+# ---------- operational scripts (run as dbops, never root) ----------
+mkdir -p /etc/campus
+cat > /etc/campus/db.env <<ENV
+REGION=$REGION
+PREFIX=$PREFIX
+BUCKET=$BUCKET
+ROLE=$ROLE
+ENV
+
+cat > /usr/local/bin/mysql-backup <<'SH'
+#!/bin/bash
+# Logical backup -> S3 (hourly). Lifecycle on backups/ enforces retention.
+set -euo pipefail
+. /etc/campus/db.env
+TS=$(date -u +%Y%m%dT%H%M%SZ); HOST=$(hostname)
+mysqldump --single-transaction --routines --triggers --events --set-gtid-purged=OFF --databases campus \
+  | gzip -9 | aws s3 cp - "s3://$BUCKET/backups/mysql/dump/$HOST/campus-$TS.sql.gz" --region "$REGION" --sse aws:kms
+echo "dump uploaded campus-$TS.sql.gz"
+SH
+
+cat > /usr/local/bin/mysql-binlog-ship <<'SH'
+#!/bin/bash
+# Rotate the binlog every 5 min and ship closed binlogs to S3: point-in-time
+# recovery with <= 5 min data loss even if both VMs are lost (RPO 15 min).
+set -euo pipefail
+. /etc/campus/db.env
+mysql -e "FLUSH BINARY LOGS"
+CUR=$(mysql -NBe "SHOW BINARY LOG STATUS" 2>/dev/null | awk '{print $1}' || mysql -NBe "SHOW MASTER STATUS" | awk '{print $1}')
+for f in /var/lib/mysql/mysql-bin.[0-9]*; do
+  b=$(basename "$f"); [ "$b" = "$CUR" ] && continue
+  aws s3 cp "$f" "s3://$BUCKET/backups/mysql/binlog/$(hostname)/$b" --region "$REGION" --sse aws:kms --only-show-errors \
+    --no-progress --metadata shipped=1 >/dev/null || true
+done
+SH
+
+cat > /usr/local/bin/mysql-metrics <<'SH'
+#!/bin/bash
+# Replication lag + connections -> CloudWatch (namespace CampusJobs/DB), every minute.
+set -euo pipefail
+. /etc/campus/db.env
+LAG=$(mysql -NBe "SHOW REPLICA STATUS\G" | awk -F': ' '/Seconds_Behind_Source/{print $2}')
+case "$LAG" in ''|NULL) [ "$ROLE" = "replica" ] && LAG=99999 || LAG=0 ;; esac
+CONN=$(mysql -NBe "SHOW GLOBAL STATUS LIKE 'Threads_connected'" | awk '{print $2}')
+aws cloudwatch put-metric-data --region "$REGION" --namespace CampusJobs/DB --metric-data \
+  "MetricName=ReplicationLagSeconds,Dimensions=[{Name=Project,Value=$PREFIX},{Name=Role,Value=$ROLE}],Value=$LAG,Unit=Seconds" \
+  "MetricName=ThreadsConnected,Dimensions=[{Name=Project,Value=$PREFIX},{Name=Role,Value=$ROLE}],Value=$CONN,Unit=Count"
+SH
+
+cat > /usr/local/sbin/mysql-promote <<'SH'
+#!/bin/bash
+# Failover: turn this replica into a writable primary (run as root via SSM).
+set -euo pipefail
+mysql -e "STOP REPLICA; RESET REPLICA ALL; SET PERSIST super_read_only = OFF; SET PERSIST read_only = OFF;"
+sed -i '/^read_only/d;/^super_read_only/d' /etc/mysql/mysql.conf.d/zz-campus.cnf
+sed -i 's/^ROLE=.*/ROLE=primary/' /etc/campus/db.env
+echo "promoted $(hostname) at $(date -Is)"
+SH
+chmod 0755 /usr/local/bin/mysql-backup /usr/local/bin/mysql-binlog-ship /usr/local/bin/mysql-metrics
+chmod 0700 /usr/local/sbin/mysql-promote
+
+unit() { # name, schedule, command
+  cat > "/etc/systemd/system/$1.service" <<U
+[Unit]
+Description=campus $1
+After=mysql.service
+[Service]
+Type=oneshot
+User=dbops
+Group=dbops
+Environment=HOME=/var/lib/dbops
+ExecStart=$3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/dbops /tmp
+PrivateTmp=yes
+U
+  cat > "/etc/systemd/system/$1.timer" <<U
+[Unit]
+Description=timer for $1
+[Timer]
+OnCalendar=$2
+Persistent=true
+RandomizedDelaySec=20
+[Install]
+WantedBy=timers.target
+U
+  systemctl daemon-reload
+  systemctl enable --now "$1.timer"
+}
+unit mysql-backup "hourly" /usr/local/bin/mysql-backup
+unit mysql-binlog-ship "*:0/5" /usr/local/bin/mysql-binlog-ship
+unit mysql-metrics "minutely" /usr/local/bin/mysql-metrics
+
+# ---------- CloudWatch agent: memory/disk metrics + MySQL logs ----------
+if ! dpkg -s amazon-cloudwatch-agent >/dev/null 2>&1; then
+  curl -fsSLo /tmp/cwa.deb "https://s3.$REGION.amazonaws.com/amazoncloudwatch-agent-$REGION/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb"
+  dpkg -i /tmp/cwa.deb
+fi
+usermod -aG adm cwagent || true
+chmod 0750 /var/log/mysql && chgrp adm /var/log/mysql /var/log/mysql/* || true
+cat > /opt/aws/amazon-cloudwatch-agent/etc/campus.json <<JSON
+{
+  "agent": { "run_as_user": "cwagent", "metrics_collection_interval": 60 },
+  "metrics": {
+    "namespace": "CampusJobs/Nodes",
+    "append_dimensions": { "InstanceId": "\$${aws:InstanceId}" },
+    "metrics_collected": {
+      "mem":  { "measurement": ["used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/", "/var/lib/mysql"], "drop_device": true }
+    }
+  },
+  "logs": { "logs_collected": { "files": { "collect_list": [
+    { "file_path": "/var/log/mysql/error.log", "log_group_name": "${log_group}", "log_stream_name": "{hostname}/mysql-error" },
+    { "file_path": "/var/log/campus-bootstrap.log", "log_group_name": "${log_group}", "log_stream_name": "{hostname}/bootstrap" }
+  ] } } }
+}
+JSON
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/campus.json
+
+echo "=== mysql-${role} ready $(date -Is) ==="

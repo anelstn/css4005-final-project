@@ -1,0 +1,23 @@
+# Non-secret configuration. __PLACEHOLDERS__ are filled by campus-deploy from SSM/CI.
+# Secrets (SECRET_KEY, DB password) are NOT here: they come from the campus-secrets
+# Secret, created at deploy time from SSM Parameter Store and mounted as files.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: campus-config
+  labels: { app: campus-jobs, project: ci-anel-sultanbek-1245 }
+data:
+  APP_NAME: "Campus Job Board"
+  APP_OWNER: "Anel Sultanbek (ci-anel-sultanbek-1245)"
+  ITEM_LABEL: "job postings"
+  APP_VERSION: "__GIT_SHA__"
+  GIT_SHA: "__GIT_SHA__"
+  DB_URL: "mysql+pymysql://app_rw:${DB_PASSWORD}@__DB_HOST__:3306/campus"
+  STORAGE_BACKEND: "s3"
+  BUCKET: "__BUCKET__"
+  AWS_DEFAULT_REGION: "__REGION__"
+  PRESIGN_EXPIRES: "300"
+  LOG_LEVEL: "INFO"
+  LOG_FORMAT: "json"
+  PASSWORD_MIN_LENGTH: "13"
+  PASSWORD_REQUIRE_SYMBOL: "true"

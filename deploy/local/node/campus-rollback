@@ -1,0 +1,12 @@
+#!/bin/bash
+# Roll back: to a given tag (re-deploy it) or to the previous ReplicaSet.
+#   campus-rollback            -> kubectl rollout undo
+#   campus-rollback <git-sha>  -> campus-deploy <git-sha>
+set -euo pipefail
+. /etc/campus/env
+export KUBECONFIG
+if [ -n "${1:-}" ]; then exec /usr/local/bin/campus-deploy "$1"; fi
+kubectl -n campus rollout history deployment/campus-jobs
+kubectl -n campus rollout undo deployment/campus-jobs
+kubectl -n campus rollout status deployment/campus-jobs --timeout=300s
+kubectl -n campus rollout history deployment/campus-jobs

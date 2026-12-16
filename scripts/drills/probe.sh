@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Hits the site through the ALB every 0.5 s and prints one line per failure plus a
+# summary on Ctrl-C. Run it in a second terminal during every drill/rollout.
+set -uo pipefail
+PREFIX=${PREFIX:-ci-anel-sultanbek-1245}
+ALB=${ALB:-$(aws ssm get-parameter --name /$PREFIX/platform/alb_dns --query Parameter.Value --output text)}
+ok=0; fail=0; start=$(date +%s)
+trap 'echo; echo "probe: ok=$ok fail=$fail duration=$(( $(date +%s)-start ))s"; exit 0' INT
+while :; do
+  code=$(curl -sk -o /tmp/probe.out -w '%{http_code}' --max-time 3 "https://$ALB/api/items?limit=1")
+  if [ "$code" = "200" ]; then ok=$((ok+1)); else fail=$((fail+1)); echo "$(date +%T) FAIL $code"; fi
+  [ $(( (ok+fail) % 20 )) -eq 0 ] && echo "$(date +%T) ok=$ok fail=$fail served-by=$(curl -sk --max-time 3 https://$ALB/info | grep -o '"hostname":"[^"]*"')"
+  sleep 0.5
+done

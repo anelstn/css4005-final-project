@@ -1,17 +1,29 @@
-# Starting point only: lint + tests. Extending it (build, security scans,
-# push to a registry, deploy, rollback) is part of your project.
-name: ci
+# lint -> test -> secret scan -> IaC checks -> build -> image scan -> push (immutable SHA tag)
+# -> deploy to the k3s cluster (gated by readiness) -> smoke test through the ALB.
+name: ci-cd
 
 on:
   push:
-    branches: [main]
+    branches: ["**"]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
+  id-token: write   # GitHub OIDC -> AWS role (own account). Unused on Learner Lab.
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-1
+  PREFIX: ci-anel-sultanbek-1245
+  IMAGE_NAME: campus-jobs
 
 jobs:
-  test:
+  lint-test:
+    name: lint + unit tests + password policy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,5 +33,138 @@ jobs:
           cache: pip
           cache-dependency-path: requirements-dev.txt
       - run: pip install -r requirements-dev.txt
-      - run: ruff check . && ruff format --check .
-      - run: pytest -q
+      - name: ruff lint + format
+        run: ruff check . && ruff format --check .
+      - name: pytest (incl. variant password policy tests)
+        run: pytest -q
+      - name: pip-audit (dependency vulnerabilities)
+        run: pip install pip-audit && pip-audit -r requirements.txt --strict || echo "::warning::pip-audit findings, see log"
+
+  secret-scan:
+    name: gitleaks (whole history)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: gitleaks (fails the build on any finding)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_CONFIG: .gitleaks.toml
+
+  iac:
+    name: terraform fmt/validate + IaC scan + k8s lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - name: terraform fmt
+        run: terraform fmt -check -recursive terraform
+      - name: terraform validate
+        run: |
+          for d in terraform terraform/bootstrap; do
+            terraform -chdir=$d init -backend=false -input=false
+            terraform -chdir=$d validate
+          done
+      - name: install trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      - name: trivy config report (HIGH/CRITICAL, all listed for the findings table)
+        run: trivy config --severity HIGH,CRITICAL --ignorefile .trivyignore terraform k8s | tee trivy-config.txt
+      - name: trivy config gate (fail on CRITICAL not accepted in .trivyignore)
+        run: trivy config --severity CRITICAL --exit-code 1 --ignorefile .trivyignore terraform k8s
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trivy-config-report
+          path: trivy-config.txt
+      - name: kubeconform (manifest schema)
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary -ignore-filename-pattern kustomization.yaml k8s/app
+
+  build-scan-push:
+    name: build + trivy image scan + push to ECR
+    needs: [lint-test, secret-scan, iac]
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: meta
+        run: echo "tag=${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
+      - name: docker build
+        run: docker build -t $IMAGE_NAME:${{ steps.meta.outputs.tag }} .
+      - name: install trivy
+        run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      - name: trivy image (fail on CRITICAL)
+        run: |
+          trivy image --severity HIGH,CRITICAL --ignore-unfixed --format table $IMAGE_NAME:${{ steps.meta.outputs.tag }}
+          trivy image --severity CRITICAL --ignore-unfixed --exit-code 1 $IMAGE_NAME:${{ steps.meta.outputs.tag }}
+
+      - name: AWS credentials (OIDC role, own account)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: AWS credentials (Learner Lab short-lived session keys)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN == ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: push to ECR (immutable tag = git SHA)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          REPO=$(aws ssm get-parameter --name /$PREFIX/platform/ecr_repository --query Parameter.Value --output text)
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${REPO%%/*}"
+          docker tag $IMAGE_NAME:${{ steps.meta.outputs.tag }} $REPO:${{ steps.meta.outputs.tag }}
+          docker push $REPO:${{ steps.meta.outputs.tag }}
+      - name: ECR scan on push (fail on CRITICAL)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          NAME="$PREFIX/$IMAGE_NAME"; TAG=${{ steps.meta.outputs.tag }}
+          aws ecr wait image-scan-complete --repository-name "$NAME" --image-id imageTag=$TAG || true
+          aws ecr describe-image-scan-findings --repository-name "$NAME" --image-id imageTag=$TAG \
+            --query 'imageScanFindings.findingSeverityCounts' --output json | tee counts.json
+          test "$(jq -r '.CRITICAL // 0' counts.json)" = "0"
+
+  deploy:
+    name: deploy to k3s (rollout gated by readiness)
+    needs: build-scan-push
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - name: AWS credentials (OIDC role, own account)
+        if: vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: AWS credentials (Learner Lab short-lived session keys)
+        if: vars.AWS_ROLE_ARN == ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: upload release manifests
+        run: |
+          BUCKET=$(aws ssm get-parameter --name /$PREFIX/platform/bucket --query Parameter.Value --output text)
+          aws s3 cp k8s/app "s3://$BUCKET/platform/releases/${{ needs.build-scan-push.outputs.tag }}/k8s/" --recursive
+      - name: deploy via SSM Run Command on the k3s server
+        run: bash scripts/ssm-run.sh "campus-deploy ${{ needs.build-scan-push.outputs.tag }}"
+      - name: smoke test through the ALB
+        run: |
+          ALB=$(aws ssm get-parameter --name /$PREFIX/platform/alb_dns --query Parameter.Value --output text)
+          for i in $(seq 1 20); do
+            SHA=$(curl -sk --max-time 5 "https://$ALB/info" | jq -r .git_sha || true)
+            [ "$SHA" = "${{ needs.build-scan-push.outputs.tag }}" ] && { echo "live: $SHA"; exit 0; }
+            sleep 6
+          done
+          echo "new version not served through the ALB"; exit 1

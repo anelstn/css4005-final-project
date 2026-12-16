@@ -9,7 +9,7 @@ import uuid
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Query, Request, UploadFile
-from fastapi.responses import HTMLResponse, JSONResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from prometheus_client import CONTENT_TYPE_LATEST, CollectorRegistry, Counter, Gauge, Histogram, generate_latest
 from pydantic import BaseModel, Field
 from sqlalchemy import select
@@ -77,7 +77,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.middleware("http")
     async def observe(request: Request, call_next):
-        request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
+        # behind the ALB the X-Amzn-Trace-Id header is also written to the ALB access log,
+        # so one id can be followed from the load balancer through the app logs
+        request_id = (
+            request.headers.get("x-request-id") or request.headers.get("x-amzn-trace-id") or uuid.uuid4().hex[:16]
+        )
         start = time.perf_counter()
         status = 500
         try:
@@ -108,7 +112,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             f"<!doctype html><title>{html.escape(settings.app_name)}</title>"
             f"<h1>{html.escape(settings.app_name)}</h1>"
             f"<p>Owner: <b>{html.escape(settings.app_owner)}</b></p>"
-            f"<p>Version {html.escape(settings.app_version)} · served by {html.escape(HOSTNAME)}</p>"
+            f"<p>Stores: {html.escape(settings.item_label)} · <a href='/api/items'>/api/items</a></p>"
+            f"<p>Version {html.escape(settings.app_version)} Â· served by {html.escape(HOSTNAME)}</p>"
         )
 
     @app.get("/info")
@@ -121,6 +126,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "hostname": HOSTNAME,
             "db_engine": settings.db_engine,
             "storage_backend": settings.storage_backend,
+            "item_label": settings.item_label,
             "analytics": app.state.analytics.enabled,
         }
 
@@ -200,19 +206,31 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             app.state.analytics.record("attach", item.id)
             return to_out(item)
 
+    @app.get("/api/items/{item_id}/attachment/url")
+    def attachment_url(item_id: int):
+        with db.session() as s:
+            item = get_or_404(s, item_id)
+            if not item.attachment_key:
+                raise HTTPException(404, "no attachment")
+            url = storage.presign(item.attachment_key, item.attachment_name or "file", settings.presign_expires)
+            return {"url": url, "expires_in": settings.presign_expires if url else None}
+
     @app.get("/api/items/{item_id}/attachment")
     def download(item_id: int):
         with db.session() as s:
             item = get_or_404(s, item_id)
             if not item.attachment_key:
                 raise HTTPException(404, "no attachment")
+            url = storage.presign(item.attachment_key, item.attachment_name or "file", settings.presign_expires)
+            if url:  # object storage: the client downloads directly with a short-lived signed URL
+                return RedirectResponse(url, status_code=307)
             data = storage.get(item.attachment_key)
             headers = {"content-disposition": f'attachment; filename="{item.attachment_name}"'}
             return Response(data, media_type=item.attachment_type or "application/octet-stream", headers=headers)
 
     @app.post("/api/admin/check-password")
     def password_policy(body: PasswordIn):
-        return check_password(body.password, settings.password_min_length)
+        return check_password(body.password, settings.password_min_length, settings.password_require_symbol)
 
     return app
 

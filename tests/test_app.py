@@ -50,6 +50,13 @@ def test_attachment_roundtrip(client):
     r = client.post(f"/api/items/{item_id}/attachment", files={"file": ("a.txt", b"hello", "text/plain")})
     assert r.json()["attachment_name"] == "a.txt"
     assert client.get(f"/api/items/{item_id}/attachment").content == b"hello"
+    # local storage has no signed URLs: the app streams the file itself
+    assert client.get(f"/api/items/{item_id}/attachment/url").json()["url"] is None
+
+
+def test_request_id_from_alb_trace_header(client):
+    r = client.get("/healthz", headers={"x-amzn-trace-id": "Root=1-abc-def"})
+    assert r.headers["x-request-id"] == "Root=1-abc-def"
 
 
 def test_metrics(client):

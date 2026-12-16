@@ -1,0 +1,26 @@
+#!/bin/bash
+# systemd timers on the k3s server (root needed for the cluster-admin kubeconfig).
+set -euo pipefail
+mk() { # name schedule command
+  cat > "/etc/systemd/system/$1.service" <<U
+[Unit]
+Description=campus $1
+After=k3s.service
+[Service]
+Type=oneshot
+ExecStart=$3
+U
+  cat > "/etc/systemd/system/$1.timer" <<U
+[Unit]
+Description=timer for $1
+[Timer]
+OnCalendar=$2
+Persistent=true
+[Install]
+WantedBy=timers.target
+U
+}
+mk campus-ecr-secret "*-*-* 0/6:00:00" /usr/local/bin/campus-ecr-secret
+mk campus-node-gc "*:0/5" /usr/local/bin/campus-node-gc
+systemctl daemon-reload
+systemctl enable --now campus-ecr-secret.timer campus-node-gc.timer

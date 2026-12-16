@@ -1,0 +1,57 @@
+#!/bin/bash
+# k3s SERVER for ${prefix}. No secrets in here: the join token comes from SSM.
+set -euo pipefail
+exec > >(tee -a /var/log/campus-bootstrap.log) 2>&1
+echo "=== bootstrap k3s-server $(date -Is) ==="
+export AWS_DEFAULT_REGION="${region}" DEBIAN_FRONTEND=noninteractive
+
+apt-get update -y
+apt-get install -y unattended-upgrades jq curl unzip
+dpkg-reconfigure -f noninteractive unattended-upgrades
+if ! command -v aws >/dev/null; then
+  curl -fsSLo /tmp/awscliv2.zip https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip
+  unzip -q -o /tmp/awscliv2.zip -d /tmp && /tmp/aws/install --update && rm -rf /tmp/aws /tmp/awscliv2.zip
+fi
+
+mkdir -p /etc/campus
+cat > /etc/campus/env <<ENV
+REGION=${region}
+PREFIX=${prefix}
+BUCKET=${bucket}
+ECR_REPO=${ecr_repo}
+ECR_REGISTRY=$(echo "${ecr_repo}" | cut -d/ -f1)
+APP_LOG_GROUP=${app_log_grp}
+KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+ENV
+chmod 0644 /etc/campus/env
+
+# node scripts (deploy, secret sync, ECR pull secret, node GC, CloudWatch agent)
+aws s3 cp "s3://${bucket}/platform/node/" /usr/local/bin/ --recursive --only-show-errors
+chmod 0755 /usr/local/bin/campus-*
+
+TOKEN_IMDS=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 300")
+AZ=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN_IMDS" http://169.254.169.254/latest/meta-data/placement/availability-zone)
+
+K3S_TOKEN=$(aws ssm get-parameter --with-decryption --name "/${prefix}/k3s/token" --query Parameter.Value --output text)
+export K3S_TOKEN
+curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL="${k3s_channel}" sh -s - server \
+  --node-ip "${server_ip}" \
+  --tls-san "${server_ip}" \
+  --node-label "topology.kubernetes.io/zone=$AZ" \
+  --node-label "campus/role=control-plane" \
+  --write-kubeconfig-mode 0600 \
+  --secrets-encryption \
+  --protect-kernel-defaults=false
+unset K3S_TOKEN
+
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+until kubectl get --raw /readyz >/dev/null 2>&1; do sleep 5; done
+
+# cluster add-ons (Prometheus, Grafana, kube-state-metrics, Fluent Bit) auto-applied by k3s
+aws s3 cp "s3://${bucket}/platform/manifests/" /var/lib/rancher/k3s/server/manifests/ --recursive --only-show-errors
+
+/usr/local/bin/campus-bootstrap-cluster
+/usr/local/bin/campus-cwagent-setup "${node_log_grp}"
+/usr/local/bin/campus-install-timers
+
+echo "=== k3s-server ready $(date -Is) ==="

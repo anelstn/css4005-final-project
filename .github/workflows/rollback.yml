@@ -1,0 +1,41 @@
+# Manual rollback: previous ReplicaSet (empty tag) or a specific earlier image tag.
+name: rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "image tag (git SHA, 12 chars) to roll back to; empty = kubectl rollout undo"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: us-east-1
+  PREFIX: ci-anel-sultanbek-1245
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - if: vars.AWS_ROLE_ARN != ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - if: vars.AWS_ROLE_ARN == ''
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+      - name: validate tag input
+        run: |
+          [[ -z "${{ inputs.tag }}" || "${{ inputs.tag }}" =~ ^[0-9a-f]{7,40}$ ]] || { echo "bad tag"; exit 1; }
+      - run: bash scripts/ssm-run.sh "campus-rollback ${{ inputs.tag }}"

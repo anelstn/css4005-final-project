@@ -1,0 +1,12 @@
+variable "prefix" { type = string }
+variable "lab_mode" { type = bool }
+variable "alert_email" { type = string }
+variable "alert_cpu_pct" { type = number }
+variable "alert_5xx_per_min" { type = number }
+variable "monthly_budget_usd" { type = number }
+variable "log_retention_days" { type = number }
+variable "asg_name" { type = string }
+variable "server_id" { type = string }
+variable "alb_arn_suffix" { type = string }
+variable "tg_arn_suffix" { type = string }
+variable "db_instance_ids" { type = map(string) }

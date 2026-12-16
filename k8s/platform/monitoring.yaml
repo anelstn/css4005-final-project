@@ -1,0 +1,255 @@
+# Rendered by Terraform (templatefile) and auto-applied by k3s from
+# /var/lib/rancher/k3s/server/manifests. Prometheus scrapes the app's /metrics
+# (RED) and kube-state-metrics (pod restarts, HPA replicas); Grafana shows both
+# plus CloudWatch (ALB, nodes, MySQL) using the node role. Project: ${prefix}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: prometheus, namespace: monitoring }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: campus-prometheus }
+rules:
+  - apiGroups: [""]
+    resources: [nodes, nodes/metrics, services, endpoints, pods]
+    verbs: [get, list, watch]
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: campus-prometheus }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: campus-prometheus }
+subjects: [{ kind: ServiceAccount, name: prometheus, namespace: monitoring }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: prometheus-config, namespace: monitoring }
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 15s
+      external_labels: { project: ${prefix} }
+    scrape_configs:
+      - job_name: campus-pods
+        kubernetes_sd_configs: [{ role: pod }]
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape]
+            action: keep
+            regex: "true"
+          - source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port]
+            action: replace
+            regex: ([^:]+)(?::\d+)?;(\d+)
+            replacement: $1:$2
+            target_label: __address__
+          - source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_path]
+            action: replace
+            target_label: __metrics_path__
+            regex: (.+)
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_pod_node_name]
+            target_label: node
+      - job_name: kube-state-metrics
+        static_configs: [{ targets: ["kube-state-metrics.monitoring.svc:8080"] }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: prometheus, namespace: monitoring, labels: { app: prometheus } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: prometheus } }
+  template:
+    metadata: { labels: { app: prometheus } }
+    spec:
+      serviceAccountName: prometheus
+      nodeSelector: { campus/role: control-plane }
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0
+          args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=3d]
+          ports: [{ containerPort: 9090 }]
+          resources: { requests: { cpu: 100m, memory: 256Mi }, limits: { cpu: 500m, memory: 512Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/prometheus }
+            - { name: data, mountPath: /prometheus }
+      volumes:
+        - { name: config, configMap: { name: prometheus-config } }
+        - { name: data, emptyDir: { sizeLimit: 2Gi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: prometheus, namespace: monitoring }
+spec:
+  selector: { app: prometheus }
+  ports: [{ port: 9090, targetPort: 9090 }]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: kube-state-metrics, namespace: monitoring }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: { name: campus-kube-state-metrics }
+rules:
+  - apiGroups: [""]
+    resources: [pods, nodes, namespaces, services, endpoints]
+    verbs: [list, watch]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, daemonsets, statefulsets]
+    verbs: [list, watch]
+  - apiGroups: [autoscaling]
+    resources: [horizontalpodautoscalers]
+    verbs: [list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: campus-kube-state-metrics }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: campus-kube-state-metrics }
+subjects: [{ kind: ServiceAccount, name: kube-state-metrics, namespace: monitoring }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: kube-state-metrics, namespace: monitoring, labels: { app: kube-state-metrics } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: kube-state-metrics } }
+  template:
+    metadata: { labels: { app: kube-state-metrics } }
+    spec:
+      serviceAccountName: kube-state-metrics
+      nodeSelector: { campus/role: control-plane }
+      securityContext: { runAsNonRoot: true, runAsUser: 65534, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: kube-state-metrics
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.16.0
+          args: ["--resources=pods,deployments,horizontalpodautoscalers,nodes,replicasets"]
+          ports: [{ containerPort: 8080 }]
+          resources: { requests: { cpu: 20m, memory: 64Mi }, limits: { cpu: 200m, memory: 128Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: kube-state-metrics, namespace: monitoring }
+spec:
+  selector: { app: kube-state-metrics }
+  ports: [{ port: 8080, targetPort: 8080 }]
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: grafana-provisioning, namespace: monitoring }
+data:
+  datasources.yaml: |
+    apiVersion: 1
+    datasources:
+      - { name: Prometheus, uid: prom, type: prometheus, access: proxy, url: http://prometheus.monitoring.svc:9090, isDefault: true }
+      - name: CloudWatch
+        uid: cw
+        type: cloudwatch
+        jsonData: { authType: default, defaultRegion: ${region} }
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - { name: campus, type: file, options: { path: /var/lib/grafana/dashboards } }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: grafana-dashboards, namespace: monitoring }
+data:
+  campus-jobs.json: |
+    {
+      "title": "${prefix} · Campus Job Board (app + cluster)",
+      "uid": "campus-jobs",
+      "refresh": "30s",
+      "time": { "from": "now-1h", "to": "now" },
+      "panels": [
+        { "type": "timeseries", "title": "Rate: requests/s by status", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 0, "y": 0, "w": 8, "h": 8 },
+          "targets": [{ "expr": "sum by (status) (rate(http_requests_total{route!=\"/metrics\"}[1m]))", "legendFormat": "{{status}}" }] },
+        { "type": "timeseries", "title": "Errors: 5xx/s", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 8, "y": 0, "w": 8, "h": 8 },
+          "targets": [{ "expr": "sum(rate(http_requests_total{status=~\"5..\"}[1m]))", "legendFormat": "5xx" }] },
+        { "type": "timeseries", "title": "Duration: p50 / p95 (s)", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 16, "y": 0, "w": 8, "h": 8 },
+          "targets": [
+            { "expr": "histogram_quantile(0.5, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))", "legendFormat": "p50" },
+            { "expr": "histogram_quantile(0.95, sum by (le) (rate(http_request_duration_seconds_bucket[5m])))", "legendFormat": "p95" } ] },
+        { "type": "timeseries", "title": "HPA replicas (current / desired)", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 0, "y": 8, "w": 8, "h": 8 },
+          "targets": [
+            { "expr": "kube_horizontalpodautoscaler_status_current_replicas{horizontalpodautoscaler=\"campus-jobs\"}", "legendFormat": "current" },
+            { "expr": "kube_horizontalpodautoscaler_status_desired_replicas{horizontalpodautoscaler=\"campus-jobs\"}", "legendFormat": "desired" } ] },
+        { "type": "timeseries", "title": "Pod restarts", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 8, "y": 8, "w": 8, "h": 8 },
+          "targets": [{ "expr": "sum by (pod) (kube_pod_container_status_restarts_total{namespace=\"campus\"})", "legendFormat": "{{pod}}" }] },
+        { "type": "timeseries", "title": "App pods per node", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 16, "y": 8, "w": 8, "h": 8 },
+          "targets": [{ "expr": "count by (node) (kube_pod_info{namespace=\"campus\"})", "legendFormat": "{{node}}" }] },
+        { "type": "stat", "title": "Job postings stored (items_total)", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 0, "y": 16, "w": 6, "h": 5 },
+          "targets": [{ "expr": "max(items_total)" }] },
+        { "type": "stat", "title": "DB up (db_up)", "datasource": { "uid": "prom" },
+          "gridPos": { "x": 6, "y": 16, "w": 6, "h": 5 },
+          "targets": [{ "expr": "min(db_up)" }] },
+        { "type": "timeseries", "title": "MySQL replication lag (CloudWatch)", "datasource": { "uid": "cw" },
+          "gridPos": { "x": 12, "y": 16, "w": 12, "h": 5 },
+          "targets": [{ "namespace": "CampusJobs/DB", "metricName": "ReplicationLagSeconds", "region": "${region}",
+                        "dimensions": { "Project": "${prefix}", "Role": "replica" }, "statistic": "Maximum", "period": "60" }] }
+      ],
+      "schemaVersion": 39
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: grafana, namespace: monitoring, labels: { app: grafana } }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: grafana } }
+  template:
+    metadata: { labels: { app: grafana } }
+    spec:
+      nodeSelector: { campus/role: control-plane }
+      automountServiceAccountToken: false
+      securityContext: { runAsNonRoot: true, runAsUser: 472, fsGroup: 472, seccompProfile: { type: RuntimeDefault } }
+      containers:
+        - name: grafana
+          image: grafana/grafana:12.1.1
+          env:
+            - { name: GF_SECURITY_ADMIN_USER, valueFrom: { secretKeyRef: { name: grafana-admin, key: admin-user } } }
+            - { name: GF_SECURITY_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: grafana-admin, key: admin-password } } }
+            - { name: GF_AUTH_ANONYMOUS_ENABLED, value: "false" }
+            - { name: GF_USERS_ALLOW_SIGN_UP, value: "false" }
+            - { name: AWS_REGION, value: "${region}" }
+          ports: [{ containerPort: 3000 }]
+          resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { cpu: 300m, memory: 256Mi } }
+          securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/grafana }
+            - { name: tmp, mountPath: /tmp }
+            - { name: prov, mountPath: /etc/grafana/provisioning/datasources/ds.yaml, subPath: datasources.yaml }
+            - { name: prov, mountPath: /etc/grafana/provisioning/dashboards/db.yaml, subPath: dashboards.yaml }
+            - { name: dashboards, mountPath: /var/lib/grafana/dashboards }
+      volumes:
+        - { name: prov, configMap: { name: grafana-provisioning } }
+        - { name: dashboards, configMap: { name: grafana-dashboards } }
+        - { name: data, emptyDir: { sizeLimit: 512Mi } }
+        - { name: tmp, emptyDir: { sizeLimit: 64Mi } }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: grafana, namespace: monitoring }
+spec:
+  selector: { app: grafana }
+  ports: [{ port: 3000, targetPort: 3000 }]

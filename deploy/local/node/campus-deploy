@@ -1,0 +1,34 @@
+#!/bin/bash
+# Deploy one immutable image tag (git SHA) to the cluster. Called by CI through
+# SSM Run Command:  campus-deploy <git-sha>
+# Fails (and rolls back) if the new pods do not become Ready.
+set -euo pipefail
+. /etc/campus/env
+export KUBECONFIG AWS_DEFAULT_REGION=$REGION
+TAG=${1:?usage: campus-deploy <image-tag>}
+REL=/opt/campus/releases/$TAG
+mkdir -p "$REL"
+aws s3 cp "s3://$BUCKET/platform/releases/$TAG/k8s/" "$REL/" --recursive --only-show-errors
+
+DB_HOST=$(aws ssm get-parameter --name "/$PREFIX/app/db_host" --query Parameter.Value --output text)
+/usr/local/bin/campus-sync-secrets
+/usr/local/bin/campus-ecr-secret
+
+for f in "$REL"/*.yaml; do
+  sed -i -e "s#__IMAGE__#$ECR_REPO:$TAG#g" -e "s#__GIT_SHA__#$TAG#g" -e "s#__DB_HOST__#$DB_HOST#g" \
+         -e "s#__BUCKET__#$BUCKET#g" -e "s#__REGION__#$REGION#g" "$f"
+done
+# roll the pods when config changes (failover switches DB_HOST)
+HASH=$(cat "$REL/configmap.yaml" | sha256sum | cut -c1-12)
+sed -i "s#__CONFIG_HASH__#$HASH#g" "$REL/deployment.yaml"
+
+kubectl apply -k "$REL"
+kubectl -n campus annotate deployment/campus-jobs kubernetes.io/change-cause="deploy $TAG db=$DB_HOST $(date -u +%FT%TZ)" --overwrite
+if ! kubectl -n campus rollout status deployment/campus-jobs --timeout=300s; then
+  echo "ROLLOUT FAILED: readiness probes did not pass, rolling back" >&2
+  kubectl -n campus rollout undo deployment/campus-jobs
+  kubectl -n campus rollout status deployment/campus-jobs --timeout=300s || true
+  exit 1
+fi
+echo "$TAG" > /opt/campus/current
+kubectl -n campus get deploy,pods,hpa -o wide

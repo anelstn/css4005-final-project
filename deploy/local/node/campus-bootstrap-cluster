@@ -1,0 +1,15 @@
+#!/bin/bash
+# One-time cluster setup on the k3s server: namespaces + Grafana admin secret from SSM.
+set -euo pipefail
+. /etc/campus/env
+export KUBECONFIG AWS_DEFAULT_REGION=$REGION
+for ns in campus monitoring logging; do
+  kubectl get ns "$ns" >/dev/null 2>&1 || kubectl create ns "$ns"
+done
+kubectl label ns campus pod-security.kubernetes.io/enforce=restricted --overwrite
+GPW=$(aws ssm get-parameter --with-decryption --name "/$PREFIX/monitoring/grafana_admin_password" --query Parameter.Value --output text)
+kubectl -n monitoring create secret generic grafana-admin \
+  --from-literal=admin-user=admin --from-literal=admin-password="$GPW" \
+  --dry-run=client -o yaml | kubectl apply -f -
+unset GPW
+/usr/local/bin/campus-ecr-secret

@@ -1,0 +1,17 @@
+# Only the ingress controller (kube-system/traefik) and Prometheus may reach the app pods.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: campus-jobs-ingress
+spec:
+  podSelector:
+    matchLabels: { app: campus-jobs }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: kube-system }
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: monitoring }
+      ports:
+        - { port: 8000, protocol: TCP }

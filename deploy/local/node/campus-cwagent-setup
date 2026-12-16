@@ -1,0 +1,29 @@
+#!/bin/bash
+# CloudWatch agent on a k3s node: CPU/memory/disk metrics + bootstrap/k3s logs.
+set -euo pipefail
+LOG_GROUP=${1:?log group}
+TOKEN=$(curl -sX PUT http://169.254.169.254/latest/api/token -H "X-aws-ec2-metadata-token-ttl-seconds: 60")
+REGION=$(curl -s -H "X-aws-ec2-metadata-token: $TOKEN" http://169.254.169.254/latest/meta-data/placement/region)
+if ! dpkg -s amazon-cloudwatch-agent >/dev/null 2>&1; then
+  curl -fsSLo /tmp/cwa.deb "https://s3.$REGION.amazonaws.com/amazoncloudwatch-agent-$REGION/ubuntu/amd64/latest/amazon-cloudwatch-agent.deb"
+  dpkg -i /tmp/cwa.deb && rm -f /tmp/cwa.deb
+fi
+cat > /opt/aws/amazon-cloudwatch-agent/etc/campus.json <<JSON
+{
+  "agent": { "run_as_user": "root", "metrics_collection_interval": 60 },
+  "metrics": {
+    "namespace": "CampusJobs/Nodes",
+    "append_dimensions": { "InstanceId": "\${aws:InstanceId}", "AutoScalingGroupName": "\${aws:AutoScalingGroupName}" },
+    "aggregation_dimensions": [["InstanceId"], ["AutoScalingGroupName"]],
+    "metrics_collected": {
+      "mem":  { "measurement": ["used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "drop_device": true }
+    }
+  },
+  "logs": { "logs_collected": { "files": { "collect_list": [
+    { "file_path": "/var/log/campus-bootstrap.log", "log_group_name": "$LOG_GROUP", "log_stream_name": "{instance_id}/bootstrap" }
+  ] } } }
+}
+JSON
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/campus.json

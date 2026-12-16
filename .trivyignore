@@ -1,0 +1,13 @@
+# Accepted IaC findings (see REPORT.md §10). Each one is a deliberate design choice.
+# ALB security group must accept 80/443 from the internet: it is the only public entry point.
+AVD-AWS-0107
+AWS-0107
+# Egress 0.0.0.0/0 from nodes/DB goes through the NAT / S3 endpoint (patches, ECR, SSM, S3 backups).
+AVD-AWS-0104
+AWS-0104
+# Stateless NACL on db subnets must allow return traffic (ephemeral 1024-65535) of outbound connections.
+AVD-AWS-0105
+AWS-0105
+# Public ALB by design.
+AVD-AWS-0053
+AWS-0053

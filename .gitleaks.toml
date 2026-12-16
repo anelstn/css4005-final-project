@@ -1,0 +1,13 @@
+# gitleaks: default rules + allowlist for obvious test fixtures / placeholders only.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "test fixtures and documented placeholders, never real credentials"
+paths = [
+  '''tests/.*\.py''',
+]
+regexes = [
+  '''Change-Me-[A-Za-z0-9!]+''',
+  '''CHANGE-ME-[A-Za-z0-9!-]+''',
+]
