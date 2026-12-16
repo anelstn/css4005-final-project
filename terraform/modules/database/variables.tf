@@ -25,3 +25,7 @@ variable "ssm_dependencies" {
   description = "SSM parameter ARNs that must exist before the VMs boot"
   type        = list(string)
 }
+variable "enable_dlm" {
+  type    = bool
+  default = true
+}

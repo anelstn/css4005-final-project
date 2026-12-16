@@ -5,7 +5,8 @@ exec > >(tee -a /var/log/campus-bootstrap.log) 2>&1
 echo "=== bootstrap k3s-server $(date -Is) ==="
 export AWS_DEFAULT_REGION="${region}" DEBIAN_FRONTEND=noninteractive
 
-apt-get update -y
+# retries: a mirror sync on archive.ubuntu.com once broke a first boot
+for i in 1 2 3 4 5; do apt-get update -y && break; echo "apt update failed, retry $i"; sleep 20; done
 apt-get install -y unattended-upgrades jq curl unzip
 dpkg-reconfigure -f noninteractive unattended-upgrades
 if ! command -v aws >/dev/null; then

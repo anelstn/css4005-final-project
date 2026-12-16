@@ -13,7 +13,8 @@ BUCKET="${bucket}"
 export AWS_DEFAULT_REGION="$REGION" DEBIAN_FRONTEND=noninteractive
 
 # ---------- OS hardening & patching ----------
-apt-get update -y
+# retries: a mirror sync on archive.ubuntu.com once broke a first boot
+for i in 1 2 3 4 5; do apt-get update -y && break; echo "apt update failed, retry $i"; sleep 20; done
 apt-get install -y unattended-upgrades jq xfsprogs gzip unzip curl
 dpkg-reconfigure -f noninteractive unattended-upgrades
 if ! command -v aws >/dev/null; then   # AWS CLI v2 (official bundle, not snap: works under NoNewPrivileges)
@@ -62,10 +63,6 @@ loose_validate_password.mixed_case_count   = 1
 loose_validate_password.number_count       = 1
 loose_validate_password.special_char_count = ${pw_symbols}
 CNF
-if [ "$ROLE" = "replica" ]; then
-  printf 'read_only = ON\nsuper_read_only = ON\nrelay_log = relay-bin\n' >> /etc/mysql/mysql.conf.d/zz-campus.cnf
-fi
-
 apt-get install -y mysql-server mysql-client
 systemctl enable --now mysql
 
@@ -128,6 +125,11 @@ START REPLICA;
 SQL
   fi
   unset REPL_PW
+  # read-only only now, at the very end: with super_read_only from the start the
+  # package postinst and the validate_password setup above both fail on a replica.
+  grep -q '^super_read_only' /etc/mysql/mysql.conf.d/zz-campus.cnf ||
+    printf 'read_only = ON\nsuper_read_only = ON\n' >> /etc/mysql/mysql.conf.d/zz-campus.cnf
+  mysql -e "SET GLOBAL super_read_only = ON"
 fi
 
 # ---------- operational scripts (run as dbops, never root) ----------

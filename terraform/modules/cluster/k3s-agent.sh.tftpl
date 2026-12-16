@@ -5,7 +5,8 @@ exec > >(tee -a /var/log/campus-bootstrap.log) 2>&1
 echo "=== bootstrap k3s-agent $(date -Is) ==="
 export AWS_DEFAULT_REGION="${region}" DEBIAN_FRONTEND=noninteractive
 
-apt-get update -y
+# retries: a mirror sync on archive.ubuntu.com once broke a first boot
+for i in 1 2 3 4 5; do apt-get update -y && break; echo "apt update failed, retry $i"; sleep 20; done
 apt-get install -y unattended-upgrades curl unzip
 dpkg-reconfigure -f noninteractive unattended-upgrades
 if ! command -v aws >/dev/null; then
@@ -31,4 +32,9 @@ curl -sfL https://get.k3s.io | INSTALL_K3S_CHANNEL="${k3s_channel}" K3S_URL="htt
 unset K3S_TOKEN
 
 /usr/local/bin/campus-cwagent-setup "${node_log_grp}"
+
+# Learner Lab only: join the ALB target group ourselves (the ASG cannot do it there)
+if [ -n "${self_register_tg}" ]; then
+  aws elbv2 register-targets --target-group-arn "${self_register_tg}" --targets "Id=$IID,Port=80"
+fi
 echo "=== k3s-agent $IID ($AZ) joined $(date -Is) ==="

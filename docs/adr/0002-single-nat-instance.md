@@ -7,7 +7,7 @@ Private app and db subnets need egress (apt, k3s install, ECR, SSM). A NAT Gatew
 $0.045/h + $0.045/GB ≈ $33/month per AZ: one gateway is already above the $25 budget.
 
 ## Decision
-`nat_mode = "instance"`: one `t3.nano` Amazon Linux NAT instance (`ci-anel-sultanbek-1245-nat`,
+`nat_mode = "instance"`: one `t3.micro` Amazon Linux NAT instance (t3.nano: the first boot ran out of memory) (`ci-anel-sultanbek-1245-nat`,
 ≈ $3.8/month) in `public-us-east-1a`, source/dest check off, iptables MASQUERADE, automatic
 security updates. One private route table for both zones. Plus a **free S3 gateway endpoint**
 so backups, ECR layers and attachments never cross the NAT. `nat_mode = "gateway"` switches

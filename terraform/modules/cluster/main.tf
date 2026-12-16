@@ -26,6 +26,8 @@ locals {
     ecr_repo     = var.ecr_repository_url
     app_log_grp  = var.app_log_group
     node_log_grp = var.node_log_group
+    # Learner Lab: agents register themselves in the ALB target group (see ASG note)
+    self_register_tg = var.lab_mode ? var.target_group_arns[0] : ""
   }
 }
 
@@ -54,7 +56,6 @@ resource "aws_launch_template" "server" {
   iam_instance_profile {
     name = var.instance_profile
   }
-  vpc_security_group_ids = [var.nodes_sg_id]
   metadata_options {
     http_tokens                 = "required"
     http_put_response_hop_limit = 2 # pods (Fluent Bit, Grafana) use the node role via IMDSv2
@@ -80,8 +81,9 @@ resource "aws_launch_template" "server" {
 }
 
 resource "aws_instance" "server" {
-  subnet_id  = var.app_subnet_ids[0]
-  private_ip = var.server_ip
+  subnet_id              = var.app_subnet_ids[0]
+  private_ip             = var.server_ip
+  vpc_security_group_ids = [var.nodes_sg_id] # here, not in the LT (RunInstances rejects both)
   launch_template {
     id      = aws_launch_template.server.id
     version = aws_launch_template.server.latest_version
@@ -139,7 +141,10 @@ resource "aws_autoscaling_group" "agents" {
   desired_capacity    = var.agent_desired
   max_size            = var.agent_max
   vpc_zone_identifier = var.app_subnet_ids
-  target_group_arns   = var.target_group_arns
+  # Learner Lab cannot let the ASG service-linked role validate a target group
+  # ("Access denied ... AWSServiceRoleForAutoScaling"), so there each agent
+  # registers itself at boot (k3s-agent.sh.tftpl); ELB drops terminated instances.
+  target_group_arns = var.lab_mode ? [] : var.target_group_arns
   # EC2 checks: a node is replaced when the VM is broken. App health (/readyz) is
   # handled by Kubernetes probes + ALB target health, so a not-yet-deployed app
   # never causes a node replacement loop.
@@ -153,10 +158,16 @@ resource "aws_autoscaling_group" "agents" {
     version = aws_launch_template.agent.latest_version
   }
 
-  instance_refresh {
-    strategy = "Rolling"
-    preferences {
-      min_healthy_percentage = 50
+  # Rolling replacement of agents on a new launch template version. Learner Lab
+  # denies autoscaling:StartInstanceRefresh, so there scripts/rebuild-nodes.ps1
+  # terminates the agents instead and the ASG launches new ones.
+  dynamic "instance_refresh" {
+    for_each = var.lab_mode ? [] : [1]
+    content {
+      strategy = "Rolling"
+      preferences {
+        min_healthy_percentage = 50
+      }
     }
   }
 
@@ -188,4 +199,13 @@ resource "aws_autoscaling_policy" "cpu" {
     target_value     = var.node_scaling_cpu_target
     disable_scale_in = false
   }
+}
+
+# Learner Lab: the server is registered in the target group by Terraform too, so the
+# ALB has a healthy target even before the agents finish booting.
+resource "aws_lb_target_group_attachment" "server" {
+  count            = var.lab_mode ? 1 : 0
+  target_group_arn = var.target_group_arns[0]
+  target_id        = aws_instance.server.id
+  port             = 80
 }

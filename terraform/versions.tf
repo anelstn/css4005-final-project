@@ -26,3 +26,10 @@ provider "aws" {
     }
   }
 }
+
+# Same account/region, no default_tags: for the few resources whose tagging API the
+# Learner Lab denies (dlm:TagResource).
+provider "aws" {
+  alias  = "untagged"
+  region = var.region
+}

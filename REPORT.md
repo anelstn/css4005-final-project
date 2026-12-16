@@ -9,7 +9,7 @@
 
 | | |
 |---|---|
-| Student | Anel Sultanbek, student ID: **_fill in_** |
+| Student | Anel Sultanbek, student ID: **S23070171** |
 | Course / stream | CSS4005-ENG-_ |
 | Track | AWS — AWS Academy Learner Lab (`lab_mode = true`; design also supports an own account) |
 | Region / zones | `us-east-1`, zones `us-east-1a`, `us-east-1b` |
@@ -25,7 +25,7 @@
 | resource_prefix | `ci-anel-sultanbek-1245` | all names (`${var.prefix}-…`) + `Project` tag via `default_tags` in [terraform/versions.tf](terraform/versions.tf). 📸 EC2 list filtered by tag |
 | vpc_cidr | `10.39.0.0/16` | [modules/network](terraform/modules/network/main.tf): 6 subnets `10.39.{0,1,10,11,20,21}.0/24`. 📸 `evidence/…/subnets.txt` |
 | traffic_pattern | steady | ASG target tracking 60 % + HPA 70 % with 300 s scale-down window (ADR-0003); [loadtest/steady.js](loadtest/steady.js) |
-| rpo | 15 min | replication (seconds) + binlogs shipped every 5 min + hourly dumps + DLM 4 h ([mysql-userdata](terraform/modules/database/mysql-userdata.sh.tftpl)) |
+| rpo | 15 min | replication (seconds) + binlogs shipped every 5 min + hourly dumps (DLM 4 h snapshots on an own account; Learner Lab denies DLM) ([mysql-userdata](terraform/modules/database/mysql-userdata.sh.tftpl)) |
 | rto | 4 h | restore drill _N_ s, failover drill _N_ s (§7) |
 | monthly_budget_usd | 25 | `aws_budgets_budget` 50/80/100 % ([modules/monitoring](terraform/modules/monitoring/main.tf)) on own account; Learner Lab: spend counter screenshot (§13) |
 | db_engine | mysql | MySQL 8.0 primary `10.39.20.10` (1a) + replica `10.39.21.10` (1b) |
@@ -173,7 +173,7 @@ requests / N s_.
   (`/attachment/url` returns it as JSON). 📸 EVIDENCE: download works, same URL after 5 min →
   `AccessDenied: Request has expired`.
 * DB data on a separate encrypted gp3 volume `…-mysql-{primary,replica}-data` at `/var/lib/mysql`
-  (root disk separate). DLM policy every 4 h, retain 14 days. 📸 EVIDENCE `lsblk -f`, snapshot list.
+  (root disk separate). DLM policy every 4 h, retain 14 days on an own account (`enable_dlm`); the Learner Lab denies `dlm:CreateLifecyclePolicy`, so there the hourly dumps + 5-min binlogs in S3 are the backup. 📸 EVIDENCE `lsblk -f`.
 
 ## 7. Self-hosted database
 * MySQL 8.0 (Ubuntu 24.04 package), primary `10.39.20.10` us-east-1a, replica `10.39.21.10`
@@ -312,12 +312,12 @@ egress do not; documented trade-off.
 |---|---|
 | 3 × t3.small (k3s server + 2 agents) | $45.55 |
 | 2 × t3.micro (MySQL) | $15.18 |
-| 1 × t3.nano (NAT) | $3.80 |
+| 1 × t3.micro (NAT; t3.nano was OOM-killed) | $7.59 |
 | ALB (1 LCU avg) | $22.27 |
 | Public IPv4 (NAT 1 + ALB 2) | $10.95 |
 | EBS gp3 ~108 GB + snapshots | $9.50 |
 | S3, ECR, CloudWatch (within free tier), SSM standard | ~$1 |
-| **Total 24/7** | **≈ $108 / month** |
+| **Total 24/7** | **≈ $112 / month** |
 
 24/7 is above the $25 cap, so the platform runs only while I build/test/demo (≈ $0.15/h → e.g.
 100 h ≈ $15) and is destroyed after each session. Actual spend: 📸 _Learner Lab spend counter /

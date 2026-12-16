@@ -1,3 +1,12 @@
+terraform {
+  required_providers {
+    aws = {
+      source                = "hashicorp/aws"
+      configuration_aliases = [aws.untagged]
+    }
+  }
+}
+
 data "aws_region" "current" {}
 
 data "aws_ami" "ubuntu" {
@@ -26,7 +35,6 @@ resource "aws_launch_template" "db" {
   iam_instance_profile {
     name = var.instance_profile
   }
-  vpc_security_group_ids = [var.db_sg_id]
 
   metadata_options {
     http_tokens                 = "required" # IMDSv2 only
@@ -70,9 +78,10 @@ resource "aws_launch_template" "db" {
 }
 
 resource "aws_instance" "db" {
-  for_each   = local.nodes
-  subnet_id  = each.value.subnet
-  private_ip = each.value.ip
+  for_each               = local.nodes
+  subnet_id              = each.value.subnet
+  private_ip             = each.value.ip
+  vpc_security_group_ids = [var.db_sg_id] # here, not in the LT: subnet_id + private_ip + LT SGs = RunInstances 400
 
   launch_template {
     id      = aws_launch_template.db[each.key].id
@@ -112,7 +121,13 @@ resource "aws_volume_attachment" "data" {
 }
 
 # Scheduled snapshots of the data disks, kept for backup_retention_days.
+# provider = aws.untagged: Learner Lab denies dlm:TagResource, and default_tags would
+# tag the policy. Snapshots themselves still get tags via tags_to_add / copy_tags.
+# Learner Lab denies dlm:CreateLifecyclePolicy entirely -> enable_dlm = false there;
+# backups then rely on the hourly mysqldump + 5-min binlog shipping to S3 (RPO 15 min).
 resource "aws_dlm_lifecycle_policy" "mysql" {
+  count              = var.enable_dlm ? 1 : 0
+  provider           = aws.untagged
   description        = "${var.prefix} MySQL data disk snapshots"
   execution_role_arn = var.dlm_role_arn
   state              = "ENABLED"

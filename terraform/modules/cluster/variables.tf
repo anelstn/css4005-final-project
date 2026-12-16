@@ -16,3 +16,7 @@ variable "app_log_group" { type = string }
 variable "node_log_group" { type = string }
 variable "k3s_channel" { type = string }
 variable "ssm_dependencies" { type = list(string) }
+variable "lab_mode" {
+  type    = bool
+  default = true
+}

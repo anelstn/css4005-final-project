@@ -84,6 +84,7 @@ module "monitoring" {
 
 module "database" {
   source                  = "./modules/database"
+  providers               = { aws = aws, aws.untagged = aws.untagged }
   prefix                  = var.prefix
   azs                     = var.azs
   db_subnet_ids           = module.network.db_subnet_ids
@@ -100,6 +101,7 @@ module "database" {
   password_min_length     = var.password_min_length
   password_require_symbol = var.password_require_symbol
   dlm_role_arn            = module.iam.dlm_role_arn
+  enable_dlm              = !var.lab_mode
   log_group               = "/${var.prefix}/db"
   ssm_dependencies        = module.secrets.parameter_arns
   # the NAT route must exist before the VMs install packages
@@ -129,6 +131,7 @@ module "cluster" {
   agent_max               = var.agent_max
   node_scaling_cpu_target = var.node_scaling_cpu_target
   target_group_arns       = [module.loadbalancer.target_group_arn]
+  lab_mode                = var.lab_mode
   bucket                  = module.storage.bucket_name
   ecr_repository_url      = module.registry.repository_url
   app_log_group           = "/${var.prefix}/app"

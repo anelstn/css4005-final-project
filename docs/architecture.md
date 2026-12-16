@@ -9,7 +9,7 @@ flowchart TB
   subgraph vpc["VPC ci-anel-sultanbek-1245-vpc · 10.39.0.0/16"]
     direction TB
     subgraph aza["us-east-1a"]
-      pubA["public 10.39.0.0/24<br/>ALB node · NAT instance t3.nano"]
+      pubA["public 10.39.0.0/24<br/>ALB node · NAT instance t3.micro"]
       appA["app 10.39.10.0/24<br/>k3s server 10.39.10.10 (Prometheus, Grafana)<br/>k3s agent(s) (ASG)"]
       dbA["db 10.39.20.0/24<br/>MySQL PRIMARY 10.39.20.10<br/>+ data EBS gp3 (encrypted)"]
     end

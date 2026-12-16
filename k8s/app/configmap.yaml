@@ -8,7 +8,7 @@ metadata:
   labels: { app: campus-jobs, project: ci-anel-sultanbek-1245 }
 data:
   APP_NAME: "Campus Job Board"
-  APP_OWNER: "Anel Sultanbek (ci-anel-sultanbek-1245)"
+  APP_OWNER: "Anel Sultanbek (S23070171)"
   ITEM_LABEL: "job postings"
   APP_VERSION: "__GIT_SHA__"
   GIT_SHA: "__GIT_SHA__"

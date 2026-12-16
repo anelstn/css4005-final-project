@@ -20,10 +20,10 @@ backup_retention_days   = 14
 region                  = "us-east-1"
 azs                     = ["us-east-1a", "us-east-1b"]
 owner_tag               = "anel-sultanbek"
-app_owner               = "Anel Sultanbek (1245)"
+app_owner               = "Anel Sultanbek (S23070171)"
 lab_mode                = true # set false on an own AWS account
 nat_mode                = "instance"
 db_password_length      = 24
 node_scaling_cpu_target = 60
-alert_email             = "" # set your e-mail here, or pass -var alert_email=... at apply
-github_repository       = "" # e.g. your-github-user/css4005-final-project (own account + OIDC only)
+alert_email             = "anel.sultanbek@narxoz.kz" # set your e-mail here, or pass -var alert_email=... at apply
+github_repository       = ""                         # e.g. your-github-user/css4005-final-project (own account + OIDC only)
