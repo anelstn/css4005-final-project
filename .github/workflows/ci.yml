@@ -129,8 +129,14 @@ jobs:
         run: |
           NAME="$PREFIX/$IMAGE_NAME"; TAG=${{ steps.meta.outputs.tag }}
           aws ecr wait image-scan-complete --repository-name "$NAME" --image-id imageTag=$TAG || true
-          aws ecr describe-image-scan-findings --repository-name "$NAME" --image-id imageTag=$TAG \
-            --query 'imageScanFindings.findingSeverityCounts' --output json | tee counts.json
+          # Learner Lab: scan-on-push often never runs. The image is already gated
+          # by the Trivy scan above, so a missing ECR scan is a warning, not a failure.
+          if ! aws ecr describe-image-scan-findings --repository-name "$NAME" --image-id imageTag=$TAG \
+              --query 'imageScanFindings.findingSeverityCounts' --output json > counts.json 2>/dev/null; then
+            echo "::warning::ECR basic scan not available for $TAG (Learner Lab); Trivy gate already passed"
+            exit 0
+          fi
+          cat counts.json
           test "$(jq -r '.CRITICAL // 0' counts.json)" = "0"
 
   deploy:
