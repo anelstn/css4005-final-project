@@ -23,19 +23,24 @@ provider "aws" {
   }
 }
 
-resource "aws_s3_bucket" "state" {
-  bucket = "${var.prefix}-tfstate"
+# Created with the AWS CLI: the Learner Lab SCP denies the Object Lock read that
+# the aws_s3_bucket resource always performs (see ../modules/bucket).
+module "state_bucket" {
+  source  = "../modules/bucket"
+  name    = "${var.prefix}-tfstate"
+  region  = var.region
+  project = var.prefix
 }
 
 resource "aws_s3_bucket_versioning" "state" {
-  bucket = aws_s3_bucket.state.id
+  bucket = module.state_bucket.id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
-  bucket = aws_s3_bucket.state.id
+  bucket = module.state_bucket.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "aws:kms"
@@ -45,7 +50,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "state" {
 }
 
 resource "aws_s3_bucket_public_access_block" "state" {
-  bucket                  = aws_s3_bucket.state.id
+  bucket                  = module.state_bucket.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -53,7 +58,7 @@ resource "aws_s3_bucket_public_access_block" "state" {
 }
 
 resource "aws_s3_bucket_policy" "state_tls" {
-  bucket     = aws_s3_bucket.state.id
+  bucket     = module.state_bucket.id
   depends_on = [aws_s3_bucket_public_access_block.state]
   policy = jsonencode({
     Version = "2012-10-17"
@@ -62,10 +67,10 @@ resource "aws_s3_bucket_policy" "state_tls" {
       Effect    = "Deny"
       Principal = "*"
       Action    = "s3:*"
-      Resource  = [aws_s3_bucket.state.arn, "${aws_s3_bucket.state.arn}/*"]
+      Resource  = [module.state_bucket.arn, "${module.state_bucket.arn}/*"]
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
   })
 }
 
-output "state_bucket" { value = aws_s3_bucket.state.bucket }
+output "state_bucket" { value = module.state_bucket.bucket }

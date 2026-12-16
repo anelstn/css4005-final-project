@@ -69,10 +69,12 @@ jobs:
           done
       - name: install trivy
         run: curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
-      - name: trivy config report (HIGH/CRITICAL, all listed for the findings table)
-        run: trivy config --severity HIGH,CRITICAL --ignorefile .trivyignore terraform k8s | tee trivy-config.txt
+            - name: trivy config report (HIGH/CRITICAL, all listed for the findings table)
+        run: |
+          for d in terraform k8s; do trivy config --severity HIGH,CRITICAL --ignorefile .trivyignore $d; done | tee trivy-config.txt
       - name: trivy config gate (fail on CRITICAL not accepted in .trivyignore)
-        run: trivy config --severity CRITICAL --exit-code 1 --ignorefile .trivyignore terraform k8s
+        run: |
+          for d in terraform k8s; do trivy config --severity CRITICAL --exit-code 1 --ignorefile .trivyignore $d || exit 1; done
       - uses: actions/upload-artifact@v4
         with:
           name: trivy-config-report

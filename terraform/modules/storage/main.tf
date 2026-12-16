@@ -2,21 +2,24 @@
 #   items/      app attachments (presigned downloads)
 #   backups/    mysqldump + binlogs (retention = variant backup_retention_days)
 #   platform/   node scripts, cluster add-on manifests, release manifests
-resource "aws_s3_bucket" "files" {
-  bucket        = "${var.prefix}-files"
-  force_destroy = true # lets `terraform destroy` empty it (teardown proof)
-  tags          = { Name = "${var.prefix}-files" }
+# Bucket itself: see modules/bucket (Learner Lab SCP denies the Object Lock read
+# that the aws_s3_bucket resource always does).
+module "files_bucket" {
+  source  = "../bucket"
+  name    = "${var.prefix}-files"
+  region  = var.region
+  project = var.prefix
 }
 
 resource "aws_s3_bucket_versioning" "files" {
-  bucket = aws_s3_bucket.files.id
+  bucket = module.files_bucket.id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
-  bucket = aws_s3_bucket.files.id
+  bucket = module.files_bucket.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "aws:kms" # AWS-managed key aws/s3: no monthly key fee
@@ -26,7 +29,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "files" {
 }
 
 resource "aws_s3_bucket_public_access_block" "files" {
-  bucket                  = aws_s3_bucket.files.id
+  bucket                  = module.files_bucket.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -34,14 +37,14 @@ resource "aws_s3_bucket_public_access_block" "files" {
 }
 
 resource "aws_s3_bucket_ownership_controls" "files" {
-  bucket = aws_s3_bucket.files.id
+  bucket = module.files_bucket.id
   rule {
     object_ownership = "BucketOwnerEnforced"
   }
 }
 
 resource "aws_s3_bucket_policy" "files_tls_only" {
-  bucket     = aws_s3_bucket.files.id
+  bucket     = module.files_bucket.id
   depends_on = [aws_s3_bucket_public_access_block.files]
   policy = jsonencode({
     Version = "2012-10-17"
@@ -50,14 +53,14 @@ resource "aws_s3_bucket_policy" "files_tls_only" {
       Effect    = "Deny"
       Principal = "*"
       Action    = "s3:*"
-      Resource  = [aws_s3_bucket.files.arn, "${aws_s3_bucket.files.arn}/*"]
+      Resource  = [module.files_bucket.arn, "${module.files_bucket.arn}/*"]
       Condition = { Bool = { "aws:SecureTransport" = "false" } }
     }]
   })
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "files" {
-  bucket     = aws_s3_bucket.files.id
+  bucket     = module.files_bucket.id
   depends_on = [aws_s3_bucket_versioning.files]
 
   rule {
@@ -118,14 +121,15 @@ resource "aws_s3_bucket_lifecycle_configuration" "files" {
 }
 
 # ---------------- ALB access logs (SSE-S3: ALB cannot write with KMS) ----------------
-resource "aws_s3_bucket" "logs" {
-  bucket        = "${var.prefix}-alb-logs"
-  force_destroy = true
-  tags          = { Name = "${var.prefix}-alb-logs" }
+module "logs_bucket" {
+  source  = "../bucket"
+  name    = "${var.prefix}-alb-logs"
+  region  = var.region
+  project = var.prefix
 }
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
-  bucket = aws_s3_bucket.logs.id
+  bucket = module.logs_bucket.id
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -134,7 +138,7 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "logs" {
 }
 
 resource "aws_s3_bucket_public_access_block" "logs" {
-  bucket                  = aws_s3_bucket.logs.id
+  bucket                  = module.logs_bucket.id
   block_public_acls       = true
   block_public_policy     = true
   ignore_public_acls      = true
@@ -142,14 +146,14 @@ resource "aws_s3_bucket_public_access_block" "logs" {
 }
 
 resource "aws_s3_bucket_versioning" "logs" {
-  bucket = aws_s3_bucket.logs.id
+  bucket = module.logs_bucket.id
   versioning_configuration {
     status = "Enabled"
   }
 }
 
 resource "aws_s3_bucket_lifecycle_configuration" "logs" {
-  bucket     = aws_s3_bucket.logs.id
+  bucket     = module.logs_bucket.id
   depends_on = [aws_s3_bucket_versioning.logs]
   rule {
     id     = "expire-alb-logs"
@@ -167,7 +171,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "logs" {
 data "aws_elb_service_account" "this" {}
 
 resource "aws_s3_bucket_policy" "logs" {
-  bucket     = aws_s3_bucket.logs.id
+  bucket     = module.logs_bucket.id
   depends_on = [aws_s3_bucket_public_access_block.logs]
   policy = jsonencode({
     Version = "2012-10-17"
@@ -177,14 +181,14 @@ resource "aws_s3_bucket_policy" "logs" {
         Effect    = "Allow"
         Principal = { AWS = data.aws_elb_service_account.this.arn }
         Action    = "s3:PutObject"
-        Resource  = "${aws_s3_bucket.logs.arn}/alb/*"
+        Resource  = "${module.logs_bucket.arn}/alb/*"
       },
       {
         Sid       = "DenyInsecureTransport"
         Effect    = "Deny"
         Principal = "*"
         Action    = "s3:*"
-        Resource  = [aws_s3_bucket.logs.arn, "${aws_s3_bucket.logs.arn}/*"]
+        Resource  = [module.logs_bucket.arn, "${module.logs_bucket.arn}/*"]
         Condition = { Bool = { "aws:SecureTransport" = "false" } }
       }
     ]

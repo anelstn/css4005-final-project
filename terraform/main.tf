@@ -38,6 +38,7 @@ module "security" {
 module "storage" {
   source                = "./modules/storage"
   prefix                = var.prefix
+  region                = var.region
   backup_retention_days = var.backup_retention_days
 }
 

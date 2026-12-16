@@ -1,4 +1,4 @@
-output "bucket_name" { value = aws_s3_bucket.files.bucket }
-output "bucket_arn" { value = aws_s3_bucket.files.arn }
-output "logs_bucket_name" { value = aws_s3_bucket.logs.bucket }
-output "logs_bucket_arn" { value = aws_s3_bucket.logs.arn }
+output "bucket_name" { value = module.files_bucket.bucket }
+output "bucket_arn" { value = module.files_bucket.arn }
+output "logs_bucket_name" { value = module.logs_bucket.bucket }
+output "logs_bucket_arn" { value = module.logs_bucket.arn }
