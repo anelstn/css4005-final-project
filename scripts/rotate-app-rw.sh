@@ -9,6 +9,10 @@ set -euo pipefail
 cd "$(dirname "$0")"
 PREFIX=${PREFIX:-ci-anel-sultanbek-1245}
 NET="10.39.10.0/255.255.254.0"
+# rotate on the VM the app really writes to (after a failover that is the old replica)
+DB_HOST=$(aws ssm get-parameter --name "/$PREFIX/app/db_host" --query Parameter.Value --output text)
+case "$DB_HOST" in 10.39.21.*) DB_ROLE=mysql-replica ;; *) DB_ROLE=mysql-primary ;; esac
+echo "app writes to $DB_HOST ($DB_ROLE)"
 NEW=$(python -c "import secrets,string;s='!#%*()-_=+:?.,';a=string.ascii_letters+string.digits+s
 while True:
   p=''.join(secrets.choice(a) for _ in range(24))
@@ -16,6 +20,6 @@ while True:
 aws ssm put-parameter --name "/$PREFIX/db/app_rw_password" --type SecureString --value "$NEW" --overwrite >/dev/null
 unset NEW
 echo "1/4 new password stored in SSM"
-TARGET_ROLE=mysql-primary ./ssm-run.sh "PW=\$(aws ssm get-parameter --with-decryption --name /$PREFIX/db/app_rw_password --query Parameter.Value --output text); mysql -e \"ALTER USER 'app_rw'@'$NET' IDENTIFIED BY '\$PW' RETAIN CURRENT PASSWORD\"; unset PW; echo 2/4 dual password active"
+TARGET_ROLE=$DB_ROLE ./ssm-run.sh "PW=\$(aws ssm get-parameter --with-decryption --name /$PREFIX/db/app_rw_password --query Parameter.Value --output text); mysql -e \"ALTER USER 'app_rw'@'$NET' IDENTIFIED BY '\$PW' RETAIN CURRENT PASSWORD\"; unset PW; echo 2/4 dual password active"
 ./ssm-run.sh "campus-sync-secrets && kubectl -n campus rollout restart deploy/campus-jobs && kubectl -n campus rollout status deploy/campus-jobs --timeout=300s && echo 3/4 pods use the new password"
-TARGET_ROLE=mysql-primary ./ssm-run.sh "mysql -e \"ALTER USER 'app_rw'@'$NET' DISCARD OLD PASSWORD\"; echo 4/4 old password discarded"
+TARGET_ROLE=$DB_ROLE ./ssm-run.sh "mysql -e \"ALTER USER 'app_rw'@'$NET' DISCARD OLD PASSWORD\"; echo 4/4 old password discarded"
